@@ -1,0 +1,36 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0f14;
+  --panel: rgba(14, 19, 26, 0.92);
+  --line: #1f2a36;
+  --text: #e6edf3;
+  --muted: #8b98a5;
+  --ok: #3fb950;
+  --bad: #f85149;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+.app { position: relative; height: 100%; }
+.map { position: absolute; inset: 0; }
+.panel {
+  position: absolute; top: 12px; left: 12px; width: 260px; max-height: calc(100% - 24px);
+  overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; backdrop-filter: blur(6px);
+}
+.panel h1 { font-size: 16px; margin: 0; letter-spacing: 0.02em; }
+.panel .sub { margin: 2px 0 8px; color: var(--muted); font-size: 12px; }
+.status { font-size: 12px; margin: 0 0 4px; }
+.status::before { content: "●"; margin-right: 6px; }
+.status.ok::before { color: var(--ok); }
+.status.down::before { color: var(--bad); }
+.panel h2 {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+  margin: 14px 0 6px; border-top: 1px solid var(--line); padding-top: 10px;
+}
+.panel label { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
+.panel label.soon { color: var(--muted); cursor: default; }
+.tag { margin-left: auto; font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+@media (max-width: 600px) {
+  .panel { width: auto; right: 12px; max-height: 45%; }
+}

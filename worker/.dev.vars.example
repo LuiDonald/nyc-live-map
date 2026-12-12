@@ -1,0 +1,6 @@
+# Copy to .dev.vars (never committed) and fill in your own keys.
+MTA_BUSTIME_KEY=
+NY511_KEY=
+AISSTREAM_KEY=
+NJT_USERNAME=
+NJT_PASSWORD=
