@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { subway } from "./subway";
 import { bus } from "./bus";
-import { roads } from "./roads";
+import { roads, flow } from "./roads";
 import { sky } from "./sky";
 import { city } from "./city";
 import { njt } from "./njt";
 import { ferry } from "./ferry";
+import { pathTrains } from "./path";
 
 export type Env = {
   MTA_BUSTIME_KEY?: string;
@@ -13,6 +14,7 @@ export type Env = {
   AISSTREAM_KEY?: string;
   NJT_USERNAME?: string;
   NJT_PASSWORD?: string;
+  TOMTOM_KEY?: string;
 };
 
 const app = new Hono<{ Bindings: Env }>().basePath("/api");
@@ -26,6 +28,7 @@ app.get("/health", (c) =>
       ny511: !!c.env.NY511_KEY,
       aisstream: !!c.env.AISSTREAM_KEY,
       njTransit: !!(c.env.NJT_USERNAME && c.env.NJT_PASSWORD),
+      tomtom: !!c.env.TOMTOM_KEY,
     },
   }),
 );
@@ -33,9 +36,11 @@ app.get("/health", (c) =>
 app.route("/subway", subway);
 app.route("/bus", bus);
 app.route("/roads", roads);
+app.route("/flow", flow);
 app.route("/sky", sky);
 app.route("/city", city);
 app.route("/njt", njt);
 app.route("/ferry", ferry);
+app.route("/path", pathTrains);
 
 export default app;

@@ -16,11 +16,12 @@ const getJson = async (url: string) => {
 };
 
 async function collect(): Promise<{ items: Item[]; conditions: Conditions }> {
-  const [weather, airports, speeds, incidents] = await Promise.all([
+  const [weather, airports, speeds, incidents, nj] = await Promise.all([
     getJson("/api/city/weather"),
     getJson("/api/sky/airports"),
     getJson("/api/roads/speeds"),
     getJson("/api/roads/incidents"),
+    getJson("/api/roads/nj"),
   ]);
   const items: Item[] = [];
   for (const f of weather?.features ?? []) {
@@ -50,6 +51,22 @@ async function collect(): Promise<{ items: Item[]; conditions: Conditions }> {
   const full = (incidents?.features ?? []).filter((f: any) => f.properties.full === true || f.properties.kind === "incident");
   for (const f of full.slice(0, 3)) {
     items.push({ sev: f.properties.full ? 3 : 2, title: `${f.properties.road || "Incident"}${f.properties.full ? " closed" : ""}`, detail: f.properties.desc.slice(0, 120), at: f.geometry.coordinates });
+  }
+  // New Jersey: crashes, congestion and closures on the main commuting roads
+  const COMMUTE = /turnpike|NJTP|I-95|parkway|GSP|US 1\b|Route 1\b|US 1&9|NJ 27|I-287|I-278|I-78|US 9\b|NJ 440|Pulaski|Goethals|Outerbridge|Bayonne Br|Holland|Lincoln/i;
+  const seen = new Set<string>();
+  const njHits = (nj?.features ?? []).filter((f: any) => {
+    const p = f.properties;
+    if (p.kind !== "incident" && p.kind !== "congestion") return false; // roadworks and stadium events stay on the map only
+    if (!COMMUTE.test(p.road)) return false;
+    const k = `${p.road}|${p.type}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  for (const f of njHits.slice(0, 3)) {
+    const p = f.properties;
+    items.push({ sev: p.kind === "incident" || p.closed ? 3 : 2, title: `${p.road}: ${p.type}`, detail: p.desc.slice(0, 120), at: f.geometry.coordinates });
   }
   items.sort((a, b) => b.sev - a.sev);
   return { items, conditions: weather?.conditions ?? [] };

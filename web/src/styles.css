@@ -93,3 +93,4 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(-
 .key-note code { font-size: 10px; }
 .penn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tiny { font-size: 10px; }
+.path-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: -4px; border: 1px solid #0b0f14; }

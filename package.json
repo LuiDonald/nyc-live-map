@@ -11,7 +11,8 @@
     "dev:worker": "npm run dev -w worker",
     "build": "npm run build -w web",
     "data:subway": "node scripts/build-subway.mjs",
-    "data:ferry": "node scripts/build-ferry.mjs"
+    "data:ferry": "node scripts/build-ferry.mjs",
+    "data:path": "node scripts/build-path.mjs"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

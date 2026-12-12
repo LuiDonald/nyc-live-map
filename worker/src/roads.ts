@@ -164,6 +164,13 @@ export const roads = new Hono<{ Bindings: Env }>()
       return c.json({ error: "upstream", message: String(e) }, 502);
     }
   })
+  .get("/nj", async (c) => {
+    try {
+      return c.json(await memo(c.executionCtx as ExecutionContext, "nj-events:v2", 60, njEvents));
+    } catch (e) {
+      return c.json({ error: "upstream", message: String(e) }, 502);
+    }
+  })
   .get("/cameras", async (c) => {
     try {
       return c.json(await memo(c.executionCtx as ExecutionContext, "cameras", 3600, cameras));
@@ -180,3 +187,42 @@ export const roads = new Hono<{ Bindings: Env }>()
       return c.json({ error: "upstream", message: String(e) }, 502);
     }
   });
+
+// ---- New Jersey road events: 511NJ's public RSS feed (all active NJ events, refreshed each minute)
+const NJ_BOX = { w: -74.8, s: 40.3, e: -73.9, n: 41.0 };
+export async function njEvents() {
+  const res = await fetch("https://511nj.org/client/rest/rss/RSSAllNJActiveEvents", { headers: { "User-Agent": "Mozilla/5.0 (nyc-live-map prototype)" } });
+  if (!res.ok) throw new Error(`511NJ ${res.status}`);
+  const xml = await res.text();
+  const tagv = (b: string, t: string) => (b.match(new RegExp(`<${t}>([\\s\\S]*?)</${t}>`))?.[1] ?? "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").trim();
+  const features = [];
+  for (const item of xml.match(/<item>[\s\S]*?<\/item>/g) ?? []) {
+    const [lat, lon] = tagv(item, "georss:point").split(/\s+/).map(Number);
+    if (!(lon >= NJ_BOX.w && lon <= NJ_BOX.e && lat >= NJ_BOX.s && lat <= NJ_BOX.n)) continue;
+    const title = tagv(item, "title");
+    const [road, type = ""] = title.split(" : ");
+    const desc = tagv(item, "description");
+    const kind = /crash|incident|disabled|fire|police|debris|pole down|spill|overturn/i.test(type) ? "incident"
+      : /congestion|delay/i.test(type) ? "congestion"
+      : /weather|flood|ice|snow/i.test(type) ? "weather"
+      : /concert|game|show|event|parade|festival|market|wrestling|skating|racing|race/i.test(type) ? "event"
+      : "roadwork"; // construction, repairs, milling, striping, inspections, restrictions
+    features.push({
+      type: "Feature",
+      properties: { road, type, kind, desc: desc.replace(/^[^:]+:\s*/, ""), closed: /all lanes closed|road closed|ramp closed/i.test(desc), time: tagv(item, "pubDate") },
+      geometry: { type: "Point", coordinates: [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5] },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+// ---- Traffic flow tiles for every road (TomTom; optional key). Proxied so the key stays server-side.
+export const flow = new Hono<{ Bindings: Env & { TOMTOM_KEY?: string } }>().get("/:z/:x/:y", async (c) => {
+  const key = c.env.TOMTOM_KEY;
+  if (!key) return c.json({ error: "no_key", message: "Add TOMTOM_KEY to worker/.dev.vars" }, 503);
+  const { z, x, y } = c.req.param();
+  if (![z, x, y].every((v) => /^\d+$/.test(v))) return c.text("bad tile", 400);
+  const url = `https://api.tomtom.com/traffic/map/4/tile/flow/relative0-dark/${z}/${x}/${y.replace(/\.png$/, "")}.png?key=${encodeURIComponent(key)}&tileSize=256`;
+  const r = await fetch(url, { cf: { cacheTtl: 120, cacheEverything: true } } as RequestInit);
+  return new Response(r.body, { status: r.status, headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=120" } });
+});

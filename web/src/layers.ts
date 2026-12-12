@@ -16,6 +16,7 @@ const AIRPORT_LEGEND: [string, string][] = [["#3fb950", "normal"], ["#58a6ff", "
 export const LAYERS: LayerDef[] = [
   { id: "subway", label: "Subway trains", group: "Transit", phase: 1, ready: true },
   { id: "bus", label: "MTA buses (live GPS)", group: "Transit", phase: 1, ready: true },
+  { id: "flow", label: "Traffic flow, all roads (TomTom)", group: "Roads", phase: 8, ready: true, legend: SPEED_LEGEND.slice(0, 3) },
   { id: "speeds", label: "Road speeds", group: "Roads", phase: 2, ready: true, legend: SPEED_LEGEND },
   { id: "crossings", label: "Bridges & tunnels", group: "Roads", phase: 7, ready: true, legend: SPEED_LEGEND },
   { id: "cameras", label: "Traffic cameras", group: "Roads", phase: 2, ready: true },
@@ -26,6 +27,8 @@ export const LAYERS: LayerDef[] = [
   { id: "ferry", label: "Ferries", group: "Sky & Water", phase: 7, ready: true },
   { id: "weather", label: "Weather warnings", group: "City", phase: 4, ready: true },
   { id: "citibike", label: "Citi Bike docks", group: "City", phase: 4, ready: true, legend: BIKE_LEGEND },
+  { id: "path", label: "PATH trains", group: "NJ Corridor", phase: 8, ready: true },
+  { id: "nj-roads", label: "NJ road events (511NJ)", group: "NJ Corridor", phase: 8, ready: true },
   { id: "njt-rail", label: "NJ Transit trains", group: "NJ Corridor", phase: 6, ready: true },
   { id: "njt-bus", label: "NJ Transit buses", group: "NJ Corridor", phase: 6, ready: false },
 ];

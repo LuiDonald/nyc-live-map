@@ -103,3 +103,27 @@ export const crossingsLayer = polledLayer({
   },
   status: (j) => `${j.features.length} crossings · ${ago(j.asOf)}`,
 });
+
+// New Jersey road events from 511NJ (crashes, congestion, closures, roadworks, events)
+const NJ_COLOR = ["match", ["get", "kind"], "incident", "#f85149", "congestion", "#ff7b72", "weather", "#58a6ff", "event", "#a371f7", "#d29922"] as unknown as maplibregl.ExpressionSpecification;
+export const njRoadsLayer = polledLayer({
+  source: "nj-roads",
+  url: "/api/roads/nj",
+  refreshMs: 60000,
+  layers: [
+    // roadworks and events only when zoomed in; incidents, congestion and closures always
+    { id: "nj-roads", type: "circle", source: "nj-roads",
+      filter: ["any", ["in", ["get", "kind"], ["literal", ["incident", "congestion", "weather"]]], ["get", "closed"], [">=", ["zoom"], 11]],
+      paint: {
+        "circle-radius": ["case", ["in", ["get", "kind"], ["literal", ["incident", "congestion"]]], ["interpolate", ["linear"], ["zoom"], 8, 5, 14, 9], ["interpolate", ["linear"], ["zoom"], 8, 2.5, 14, 6]],
+        "circle-color": NJ_COLOR, "circle-stroke-color": ["case", ["get", "closed"], "#ffffff", "#0b0f14"], "circle-stroke-width": ["case", ["get", "closed"], 2, 1] } },
+  ],
+  clickLayer: "nj-roads",
+  popup: (p) =>
+    `<div class="pop"><h3>${esc(p.road)} <span class="muted">${esc(p.type)}</span></h3><p>${esc(p.desc)}</p><p class="muted">${p.closed === true || p.closed === "true" ? "Closure · " : ""}511NJ · ${esc(p.time)}</p></div>`,
+  status: (j) => {
+    const f = j.features as { properties: { kind: string; closed: boolean } }[];
+    const n = (k: string) => f.filter((x) => x.properties.kind === k).length;
+    return `${n("incident")} incidents · ${n("congestion")} congestion · ${f.filter((x) => x.properties.closed).length} closures · ${n("roadwork")} roadworks`;
+  },
+});
