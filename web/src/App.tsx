@@ -3,11 +3,15 @@ import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { REGION } from "./region";
 import { LAYERS, type LayerDef } from "./layers";
+import { Attention } from "./Attention";
+import { Commute } from "./Commute";
+import { njtRailLayer } from "./layers/njt";
 import type { MapLayer } from "./layers/types";
 import { subwayLayer } from "./layers/subway";
 import { busLayer } from "./layers/bus";
 import { speedsLayer, camerasLayer, incidentsLayer } from "./layers/roads";
 import { aircraftLayer, airportsLayer, shipsLayer } from "./layers/sky";
+import { weatherLayer, citibikeLayer } from "./layers/city";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -21,6 +25,9 @@ const IMPL: Record<string, MapLayer> = {
   planes: aircraftLayer,
   airports: airportsLayer,
   ships: shipsLayer,
+  weather: weatherLayer,
+  citibike: citibikeLayer,
+  "njt-rail": njtRailLayer,
 };
 const DEFAULT_ON = ["subway"];
 
@@ -34,6 +41,9 @@ export default function App() {
   const [enabled, setEnabled] = useState<Record<string, boolean>>({});
   const [status, setStatusMap] = useState<Record<string, string | null>>({});
   const [health, setHealth] = useState<Health>(null);
+  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 600);
+  const [showCommute, setShowCommute] = useState(() => localStorage.getItem("commute") !== "off");
+  useEffect(() => localStorage.setItem("commute", showCommute ? "on" : "off"), [showCommute]);
 
   useEffect(() => {
     const [z, lat, lon] = location.hash.slice(1).split("/").map(Number);
@@ -42,7 +52,11 @@ export default function App() {
       container: mapDiv.current!,
       style: STYLE,
       // A view in the URL (#zoom/lat/lon) wins over the default framing
-      ...(urlView ?? { bounds: REGION.initialView, fitBoundsOptions: { padding: { top: 20, bottom: 20, left: 280, right: 20 } } }),
+      ...(urlView ?? {
+        bounds: REGION.initialView,
+        // leave room for the panel: on the left on desktop, on top on phones
+        fitBoundsOptions: { padding: window.innerWidth < 600 ? { top: 110, bottom: 20, left: 10, right: 10 } : { top: 20, bottom: 20, left: 280, right: 20 } },
+      }),
       maxBounds: [
         [REGION.bounds[0] - 0.5, REGION.bounds[1] - 0.5],
         [REGION.bounds[2] + 0.5, REGION.bounds[3] + 0.5],
@@ -101,14 +115,23 @@ export default function App() {
   return (
     <div className="app">
       <div ref={mapDiv} className="map" />
-      <aside className="panel">
+      <aside className={`panel${collapsed ? " collapsed" : ""}`}>
         <header>
+          <button className="collapse" onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? "Show panel" : "Hide panel"}>
+            {collapsed ? "▾" : "▴"}
+          </button>
           <h1>NYC Live Map</h1>
           <p className="sub">{REGION.name}</p>
           <p className={`status ${health?.ok ? "ok" : "down"}`}>
             {health === null ? "Connecting…" : health.ok ? "Data proxy online" : "Data proxy offline"}
           </p>
         </header>
+        <div className="panel-body">
+        <Attention onPick={(at) => mapRef.current?.flyTo({ center: at, zoom: 12.5 })} />
+        <button className="commute-toggle" onClick={() => setShowCommute((v) => !v)}>
+          {showCommute ? "Hide" : "Show"} my commute
+        </button>
+        {showCommute && <Commute />}
         {groups.map((g) => (
           <section key={g}>
             <h2>{g}</h2>
@@ -125,10 +148,26 @@ export default function App() {
                   {!l.ready && <span className="tag">Phase {l.phase}</span>}
                 </label>
                 {enabled[l.id] && status[l.id] && <div className="layer-status">{status[l.id]}</div>}
+                {enabled[l.id] && l.legend && (
+                  <div className="legend">
+                    {l.legend.map(([c, t]) => (
+                      <span key={t}>
+                        <i style={{ background: c }} />
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </section>
         ))}
+        <footer className="credits">
+          Data: MTA, NYC DOT, NYC Open Data, 511NY, FAA, National Weather Service, Citi Bike (Lyft), adsb.lol (ODbL),
+          aisstream.io, NJ Transit. Map © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Train positions are
+          estimated from arrival times.
+        </footer>
+        </div>
       </aside>
     </div>
   );

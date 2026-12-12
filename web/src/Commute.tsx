@@ -1,0 +1,128 @@
+import { useEffect, useState } from "react";
+import type { Conditions } from "./layers/city";
+
+// Edison <-> New York Penn at a glance: NJ Transit both ways, the subway
+// waiting at Penn, and the weather at each end.
+type Dep = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number };
+type Net = { stops: Record<string, [number, number, string, string]>; routes: Record<string, { color: string; text: string }> };
+type Train = { r: string; up: [string, number][] };
+
+const PENN_STATIONS = new Set(["128", "A28"]); // 34 St-Penn Station: 1/2/3 and A/C/E
+const REFRESH_MS = 60000;
+
+async function getJson(url: string) {
+  try {
+    const r = await fetch(url);
+    return { ok: r.ok, json: await r.json() };
+  } catch {
+    return { ok: false, json: null };
+  }
+}
+
+function clock(s: string) {
+  // NJT gives local times like "12-Dec-2026 07:42:00 AM"
+  const m = s.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i);
+  return m ? `${m[1]}:${m[2]}${m[3] ? ` ${m[3].toLowerCase()}` : ""}` : s;
+}
+
+export function Commute() {
+  const [njt, setNjt] = useState<{ state: "loading" | "nokey" | "error" | "ok"; toNY: Dep[]; toEdison: Dep[] }>({ state: "loading", toNY: [], toEdison: [] });
+  const [subway, setSubway] = useState<{ r: string; dir: string; min: number }[]>([]);
+  const [weather, setWeather] = useState<Conditions>([]);
+  const [net, setNet] = useState<Net | null>(null);
+
+  useEffect(() => {
+    fetch("/data/subway-net.json").then((r) => r.json()).then(setNet).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!net) return;
+    let alive = true;
+    const run = async () => {
+      const [n, s, w] = await Promise.all([getJson("/api/njt/commute"), getJson("/api/subway"), getJson("/api/city/weather")]);
+      if (!alive) return;
+      if (n.ok) setNjt({ state: "ok", toNY: n.json.toNY, toEdison: n.json.toEdison });
+      else setNjt({ state: n.json?.error === "no_key" ? "nokey" : "error", toNY: [], toEdison: [] });
+      if (s.ok) {
+        const now = Date.now() / 1000;
+        const rows: { r: string; dir: string; min: number }[] = [];
+        for (const t of s.json.trains as Train[]) {
+          const hit = t.up.find(([stop, at]) => at > now && PENN_STATIONS.has(net.stops[stop]?.[3]));
+          if (hit) rows.push({ r: t.r, dir: hit[0].endsWith("N") ? "Uptown" : "Downtown", min: Math.round((hit[1] - now) / 60) });
+        }
+        setSubway(rows.sort((a, b) => a.min - b.min));
+      }
+      if (w.ok) setWeather(w.json.conditions);
+    };
+    run();
+    const t = window.setInterval(run, REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [net]);
+
+  const temp = (id: string) => weather.find((c) => c.id === id && c.ok);
+  const badge = (r: string) => {
+    const c = net?.routes[r] ?? { color: "#808183", text: "#fff" };
+    return <span className="route-badge" style={{ background: c.color, color: c.text }}>{r.replace(/X$/, "")}</span>;
+  };
+  const depList = (list: Dep[], empty: string) =>
+    list.length ? (
+      list.map((d) => (
+        <div className="arr" key={d.train + d.time}>
+          <span className="njt-badge">{d.line || "NJT"}</span>
+          <span className="dest">
+            {clock(d.time)} · #{d.train}
+            {d.track ? ` · Trk ${d.track}` : ""}
+          </span>
+          <span className="min" style={d.lateMin > 0 ? { color: "#f85149" } : undefined}>
+            {d.lateMin > 0 ? `+${d.lateMin}` : d.status || "On time"}
+          </span>
+        </div>
+      ))
+    ) : (
+      <p className="muted small">{empty}</p>
+    );
+
+  const ed = temp("KSMQ"), nyc = temp("KNYC");
+  const up = subway.filter((x) => x.dir === "Uptown").slice(0, 4);
+  const down = subway.filter((x) => x.dir === "Downtown").slice(0, 4);
+
+  return (
+    <section className="commute">
+      <h2>Edison ⇄ Penn Station</h2>
+      <div className="conditions">
+        {ed && <span><b>{ed.tempF}°</b> Edison{ed.text ? ` · ${ed.text}` : ""}</span>}
+        {nyc && <span><b>{nyc.tempF}°</b> Manhattan{nyc.text ? ` · ${nyc.text}` : ""}</span>}
+      </div>
+      {njt.state === "nokey" ? (
+        <p className="key-note">NJ Transit times appear once your NJ Transit developer login is in <code>worker/.dev.vars</code>.</p>
+      ) : njt.state === "error" ? (
+        <p className="muted small">NJ Transit feed unavailable right now.</p>
+      ) : (
+        <>
+          <h4>Edison → New York</h4>
+          {depList(njt.toNY, njt.state === "loading" ? "Loading…" : "No trains listed.")}
+          <h4>New York → Edison</h4>
+          {depList(njt.toEdison, njt.state === "loading" ? "Loading…" : "No trains listed.")}
+        </>
+      )}
+      <h4>Subway at 34 St–Penn</h4>
+      {up.length + down.length === 0 ? (
+        <p className="muted small">No subway arrivals reported.</p>
+      ) : (
+        <div className="penn-grid">
+          {[["Uptown", up], ["Downtown", down]].map(([label, rows]) => (
+            <div key={label as string}>
+              <div className="muted tiny">{label as string}</div>
+              {(rows as typeof up).map((x, i) => (
+                <div className="arr" key={i}>{badge(x.r)}<span className="min">{x.min <= 0 ? "now" : `${x.min} min`}</span></div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

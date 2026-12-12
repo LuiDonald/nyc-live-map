@@ -3,6 +3,8 @@ import { subway } from "./subway";
 import { bus } from "./bus";
 import { roads } from "./roads";
 import { sky } from "./sky";
+import { city } from "./city";
+import { njt } from "./njt";
 
 export type Env = {
   MTA_BUSTIME_KEY?: string;
@@ -31,5 +33,7 @@ app.route("/subway", subway);
 app.route("/bus", bus);
 app.route("/roads", roads);
 app.route("/sky", sky);
+app.route("/city", city);
+app.route("/njt", njt);
 
 export default app;
