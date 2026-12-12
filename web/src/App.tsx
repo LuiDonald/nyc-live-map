@@ -6,11 +6,18 @@ import { LAYERS, type LayerDef } from "./layers";
 import type { MapLayer } from "./layers/types";
 import { subwayLayer } from "./layers/subway";
 import { busLayer } from "./layers/bus";
+import { speedsLayer, camerasLayer, incidentsLayer } from "./layers/roads";
 
 maplibregl.setWorkerUrl(workerUrl);
 
 const STYLE = "https://tiles.openfreemap.org/styles/dark";
-const IMPL: Record<string, MapLayer> = { subway: subwayLayer, bus: busLayer };
+const IMPL: Record<string, MapLayer> = {
+  subway: subwayLayer,
+  bus: busLayer,
+  speeds: speedsLayer,
+  cameras: camerasLayer,
+  incidents: incidentsLayer,
+};
 const DEFAULT_ON = ["subway"];
 
 type Health = { ok: boolean; time: string } | null;

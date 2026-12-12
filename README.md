@@ -31,6 +31,8 @@ npm run data:subway -- /tmp/subway
 
 Live train positions are estimated: MTA publishes arrival times, not GPS, so each train is placed along the track between its last and next stop by time. Buses use real GPS from Bus Time.
 
+Road speeds come from NYC DOT's Traffic Speeds dataset on NYC Open Data. It sometimes lags by hours; the panel shows how old the reading is. The feed's coordinates contain typos and truncated numbers, which the Worker filters out.
+
 ## API keys (all free)
 
 | Key | Used for | Sign up |
@@ -44,7 +46,7 @@ Live train positions are estimated: MTA publishes arrival times, not GPS, so eac
 
 - [x] Phase 0: map, layer panel, caching proxy
 - [x] Phase 1: subway trains and live buses (buses need `MTA_BUSTIME_KEY`)
-- [ ] Phase 2: road speeds, cameras, incidents
+- [x] Phase 2: road speeds, cameras, incidents (incidents need `NY511_KEY`)
 - [ ] Phase 3: aircraft, ships, airport delays
 - [ ] Phase 4: weather, Citi Bike, polish
 - [ ] Phase 6: NJ Transit trains and buses, Edison commute panel

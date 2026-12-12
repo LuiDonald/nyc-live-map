@@ -1,0 +1,71 @@
+import type * as maplibregl from "maplibre-gl";
+import { polledLayer, esc, ago } from "./polled";
+
+const SPEED_COLOR = [
+  "case",
+  ["<=", ["get", "mph"], 0], "#6e7681", // no reading
+  ["<", ["get", "mph"], 15], "#f85149",
+  ["<", ["get", "mph"], 30], "#d29922",
+  "#3fb950",
+] as unknown as maplibregl.ExpressionSpecification;
+
+export const speedsLayer = polledLayer({
+  source: "speeds",
+  url: "/api/roads/speeds",
+  refreshMs: 120000,
+  beforeId: "subway-lines",
+  layers: [
+    { id: "speeds", type: "line", source: "speeds",
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": SPEED_COLOR, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 2, 14, 6], "line-opacity": 0.85 } },
+  ],
+  clickLayer: "speeds",
+  popup: (p) =>
+    `<div class="pop"><h3>${esc(p.name)}</h3><p><b>${Number(p.mph) > 0 ? `${esc(p.mph)} mph` : "No reading"}</b> · ${esc(p.borough)}</p><p class="muted">NYC DOT sensor, ${esc(ago(String(p.asOf)))}</p></div>`,
+  status: (j) => `${j.features.length} road links · ${ago(j.asOf)}`,
+});
+
+export const camerasLayer = polledLayer({
+  source: "cameras",
+  url: "/api/roads/cameras",
+  refreshMs: 3600000,
+  layers: [
+    { id: "cameras", type: "circle", source: "cameras", minzoom: 10,
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7], "circle-color": "#a371f7",
+        "circle-stroke-color": "#0b0f14", "circle-stroke-width": 1 } },
+  ],
+  clickLayer: "cameras",
+  popup: (p) => {
+    const src = `https://webcams.nyctmc.org/api/cameras/${encodeURIComponent(String(p.id))}/image?t=${Date.now()}`;
+    return `<div class="pop cam"><h3>${esc(p.name)}</h3><img src="${src}" alt="Live view: ${esc(p.name)}" /><p class="muted">${esc(p.area)} · NYC DOT, refreshed every few seconds upstream</p></div>`;
+  },
+  status: (j) => `${j.features.length} cameras online`,
+});
+
+const KIND_COLOR = [
+  "match", ["get", "kind"],
+  "incident", "#f85149",
+  "closure", "#ff7b72",
+  "roadwork", "#d29922",
+  "#8b98a5",
+] as unknown as maplibregl.ExpressionSpecification;
+
+export const incidentsLayer = polledLayer({
+  source: "incidents",
+  url: "/api/roads/incidents",
+  refreshMs: 60000,
+  noKeyMessage: "Needs 511NY key",
+  layers: [
+    { id: "incidents", type: "circle", source: "incidents",
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 3, 14, 7], "circle-color": KIND_COLOR,
+        "circle-stroke-color": "#0b0f14", "circle-stroke-width": 1.5 } },
+  ],
+  clickLayer: "incidents",
+  popup: (p) =>
+    `<div class="pop"><h3>${esc(p.road || "Traffic event")}${p.dir ? ` <span class="muted">${esc(p.dir)}</span>` : ""}</h3><p>${esc(p.desc)}</p><p class="muted">${esc(p.kind)}${p.full === true || p.full === "true" ? " · full closure" : ""}${p.updated ? ` · updated ${esc(p.updated)}` : ""}</p></div>`,
+  status: (j) => {
+    const f = j.features as { properties: { kind: string } }[];
+    const n = (k: string) => f.filter((x) => x.properties.kind === k).length;
+    return `${n("incident")} incidents · ${n("closure")} closures · ${n("roadwork")} roadworks`;
+  },
+});

@@ -1,0 +1,135 @@
+import { Hono } from "hono";
+import type { Env } from "./index";
+
+const edge = () => (caches as unknown as { default: Cache }).default;
+
+// Cache a computed JSON payload under a synthetic key for `ttl` seconds.
+async function memo<T>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>): Promise<T> {
+  const k = `https://cache.internal/${key}`;
+  const hit = await edge().match(k);
+  if (hit) return hit.json();
+  const value = await build();
+  ctx.waitUntil(edge().put(k, new Response(JSON.stringify(value), { headers: { "Cache-Control": `public, max-age=${ttl}` } })));
+  return value;
+}
+
+const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
+
+// ---- Road speeds: NYC DOT Traffic Speeds (NYC Open Data i4gi-tjb9)
+const SPEEDS = "https://data.cityofnewyork.us/resource/i4gi-tjb9.json?$order=data_as_of%20DESC&$limit=3000";
+
+// The feed has typos ("40.76" for "40.70") and truncated numbers at the end of
+// link_points. Drop any point far from both its neighbours (vertices are ~100 m apart).
+function dropOutliers(pts: number[][], max = 0.01): number[][] {
+  const d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const out: number[][] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const prev = out[out.length - 1], next = pts[i + 1];
+    const farPrev = prev ? d(pts[i], prev) > max : false;
+    const farNext = next ? d(pts[i], next) > max : true;
+    if (prev && farPrev && farNext) continue;
+    if (!prev && next && farNext && pts[i + 2] && d(next, pts[i + 2]) < max) continue; // bad first point
+    out.push(pts[i]);
+  }
+  return out;
+}
+
+async function speeds() {
+  const res = await fetch(SPEEDS);
+  if (!res.ok) throw new Error(`speeds ${res.status}`);
+  const rows = (await res.json()) as Record<string, string>[];
+  const seen = new Set<string>();
+  const features = [];
+  let asOf = "";
+  for (const r of rows) {
+    if (seen.has(r.link_id)) continue; // rows are newest first: keep the latest per link
+    seen.add(r.link_id);
+    asOf ||= r.data_as_of;
+    const coords = (r.link_points || "")
+      .trim()
+      .split(/\s+/)
+      .map((p) => p.split(",").map(Number))
+      .filter((p) => p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) > 30 && Math.abs(p[1]) > 60) // drop truncated pairs
+      .map(([lat, lon]) => [r5(lon), r5(lat)]);
+    const clean = dropOutliers(coords);
+    if (clean.length < 2) continue;
+    features.push({
+      type: "Feature",
+      properties: { id: r.link_id, name: r.link_name, borough: r.borough, mph: Math.round(Number(r.speed)), asOf: r.data_as_of },
+      geometry: { type: "LineString", coordinates: clean },
+    });
+  }
+  return { asOf, type: "FeatureCollection", features };
+}
+
+// ---- Traffic cameras: NYC DOT
+async function cameras() {
+  const res = await fetch("https://webcams.nyctmc.org/api/cameras");
+  if (!res.ok) throw new Error(`cameras ${res.status}`);
+  const rows = (await res.json()) as { id: string; name: string; latitude: number; longitude: number; area: string; isOnline: string; imageUrl: string }[];
+  return {
+    type: "FeatureCollection",
+    features: rows
+      .filter((c) => c.isOnline === "true" && c.latitude && c.longitude)
+      .map((c) => ({
+        type: "Feature",
+        properties: { id: c.id, name: c.name, area: c.area }, // image: /api/cameras/{id}/image upstream
+        geometry: { type: "Point", coordinates: [r5(c.longitude), r5(c.latitude)] },
+      })),
+  };
+}
+
+// ---- Incidents, roadworks, closures: 511NY (needs key)
+const REGION = { w: -74.75, s: 40.38, e: -73.55, n: 41.0 };
+async function incidents(key: string) {
+  const res = await fetch(`https://511ny.org/api/getevents?key=${encodeURIComponent(key)}&format=json`);
+  if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) throw new Error(`511NY ${res.status}`);
+  const rows = (await res.json()) as Record<string, unknown>[];
+  const features = [];
+  for (const e of rows) {
+    const lat = Number(e.Latitude), lon = Number(e.Longitude);
+    if (!(lon >= REGION.w && lon <= REGION.e && lat >= REGION.s && lat <= REGION.n)) continue;
+    const type = String(e.EventType ?? "");
+    const kind = /accident|incident/i.test(type) ? "incident" : /roadwork|construction/i.test(type) ? "roadwork" : /closure/i.test(type) ? "closure" : "other";
+    features.push({
+      type: "Feature",
+      properties: {
+        id: String(e.ID ?? ""),
+        kind,
+        road: String(e.RoadwayName ?? ""),
+        dir: String(e.DirectionOfTravel ?? ""),
+        desc: String(e.Description ?? ""),
+        severity: String(e.Severity ?? ""),
+        full: !!e.IsFullClosure,
+        updated: String(e.LastUpdated ?? ""),
+      },
+      geometry: { type: "Point", coordinates: [r5(lon), r5(lat)] },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+export const roads = new Hono<{ Bindings: Env }>()
+  .get("/speeds", async (c) => {
+    try {
+      return c.json(await memo(c.executionCtx as ExecutionContext, "speeds:v2", 120, speeds));
+    } catch (e) {
+      return c.json({ error: "upstream", message: String(e) }, 502);
+    }
+  })
+  .get("/cameras", async (c) => {
+    try {
+      return c.json(await memo(c.executionCtx as ExecutionContext, "cameras", 3600, cameras));
+    } catch (e) {
+      return c.json({ error: "upstream", message: String(e) }, 502);
+    }
+  })
+  .get("/incidents", async (c) => {
+    const key = c.env.NY511_KEY;
+    if (!key) return c.json({ error: "no_key", message: "Add NY511_KEY to worker/.dev.vars" }, 503);
+    try {
+      return c.json(await memo(c.executionCtx as ExecutionContext, "incidents", 60, () => incidents(key)));
+    } catch (e) {
+      return c.json({ error: "upstream", message: String(e) }, 502);
+    }
+  });

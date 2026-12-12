@@ -10,9 +10,9 @@ export type LayerDef = {
 export const LAYERS: LayerDef[] = [
   { id: "subway", label: "Subway trains", group: "Transit", phase: 1, ready: true },
   { id: "bus", label: "MTA buses (live GPS)", group: "Transit", phase: 1, ready: true },
-  { id: "speeds", label: "Road speeds", group: "Roads", phase: 2, ready: false },
-  { id: "cameras", label: "Traffic cameras", group: "Roads", phase: 2, ready: false },
-  { id: "incidents", label: "Incidents & roadworks", group: "Roads", phase: 2, ready: false },
+  { id: "speeds", label: "Road speeds", group: "Roads", phase: 2, ready: true },
+  { id: "cameras", label: "Traffic cameras", group: "Roads", phase: 2, ready: true },
+  { id: "incidents", label: "Incidents & roadworks", group: "Roads", phase: 2, ready: true },
   { id: "planes", label: "Aircraft", group: "Sky & Water", phase: 3, ready: false },
   { id: "ships", label: "Ships (AIS)", group: "Sky & Water", phase: 3, ready: false },
   { id: "airports", label: "Airport delays", group: "Sky & Water", phase: 3, ready: false },
