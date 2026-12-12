@@ -33,6 +33,8 @@ Live train positions are estimated: MTA publishes arrival times, not GPS, so eac
 
 Road speeds come from NYC DOT's Traffic Speeds dataset on NYC Open Data. It sometimes lags by hours; the panel shows how old the reading is. The feed's coordinates contain typos and truncated numbers, which the Worker filters out.
 
+Aircraft come from [adsb.lol](https://adsb.lol) (open ADS-B data, ODbL), 45 nm around the harbour. Airport status comes from the FAA NAS Status feed for JFK, LGA, EWR and TEB. Ships come from the aisstream.io WebSocket: each refresh listens for a few seconds and merges into the last snapshot, so the harbour fills in over a few minutes.
+
 ## API keys (all free)
 
 | Key | Used for | Sign up |
@@ -47,6 +49,6 @@ Road speeds come from NYC DOT's Traffic Speeds dataset on NYC Open Data. It some
 - [x] Phase 0: map, layer panel, caching proxy
 - [x] Phase 1: subway trains and live buses (buses need `MTA_BUSTIME_KEY`)
 - [x] Phase 2: road speeds, cameras, incidents (incidents need `NY511_KEY`)
-- [ ] Phase 3: aircraft, ships, airport delays
+- [x] Phase 3: aircraft, ships, airport delays (ships need `AISSTREAM_KEY`)
 - [ ] Phase 4: weather, Citi Bike, polish
 - [ ] Phase 6: NJ Transit trains and buses, Edison commute panel

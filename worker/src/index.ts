@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { subway } from "./subway";
 import { bus } from "./bus";
 import { roads } from "./roads";
+import { sky } from "./sky";
 
 export type Env = {
   MTA_BUSTIME_KEY?: string;
@@ -29,5 +30,6 @@ app.get("/health", (c) =>
 app.route("/subway", subway);
 app.route("/bus", bus);
 app.route("/roads", roads);
+app.route("/sky", sky);
 
 export default app;

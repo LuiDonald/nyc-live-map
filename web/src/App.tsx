@@ -7,6 +7,7 @@ import type { MapLayer } from "./layers/types";
 import { subwayLayer } from "./layers/subway";
 import { busLayer } from "./layers/bus";
 import { speedsLayer, camerasLayer, incidentsLayer } from "./layers/roads";
+import { aircraftLayer, airportsLayer, shipsLayer } from "./layers/sky";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -17,6 +18,9 @@ const IMPL: Record<string, MapLayer> = {
   speeds: speedsLayer,
   cameras: camerasLayer,
   incidents: incidentsLayer,
+  planes: aircraftLayer,
+  airports: airportsLayer,
+  ships: shipsLayer,
 };
 const DEFAULT_ON = ["subway"];
 
