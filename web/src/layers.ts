@@ -8,8 +8,8 @@ export type LayerDef = {
 };
 
 export const LAYERS: LayerDef[] = [
-  { id: "subway", label: "Subway trains", group: "Transit", phase: 1, ready: false },
-  { id: "bus", label: "MTA buses (live GPS)", group: "Transit", phase: 1, ready: false },
+  { id: "subway", label: "Subway trains", group: "Transit", phase: 1, ready: true },
+  { id: "bus", label: "MTA buses (live GPS)", group: "Transit", phase: 1, ready: true },
   { id: "speeds", label: "Road speeds", group: "Roads", phase: 2, ready: false },
   { id: "cameras", label: "Traffic cameras", group: "Roads", phase: 2, ready: false },
   { id: "incidents", label: "Incidents & roadworks", group: "Roads", phase: 2, ready: false },

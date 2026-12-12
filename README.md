@@ -19,6 +19,18 @@ npm run dev:worker   # http://localhost:8787
 npm run dev:web      # http://localhost:5173
 ```
 
+## Subway data
+
+Subway lines, stations and track segments in `web/public/data/` are built from the MTA's static timetable. To refresh them:
+
+```bash
+curl -L -o /tmp/subway.zip http://web.mta.info/developers/data/nyct/subway/google_transit.zip
+unzip -o /tmp/subway.zip -d /tmp/subway
+npm run data:subway -- /tmp/subway
+```
+
+Live train positions are estimated: MTA publishes arrival times, not GPS, so each train is placed along the track between its last and next stop by time. Buses use real GPS from Bus Time.
+
 ## API keys (all free)
 
 | Key | Used for | Sign up |
@@ -31,7 +43,7 @@ npm run dev:web      # http://localhost:5173
 ## Roadmap
 
 - [x] Phase 0: map, layer panel, caching proxy
-- [ ] Phase 1: subway trains and live buses
+- [x] Phase 1: subway trains and live buses (buses need `MTA_BUSTIME_KEY`)
 - [ ] Phase 2: road speeds, cameras, incidents
 - [ ] Phase 3: aircraft, ships, airport delays
 - [ ] Phase 4: weather, Citi Bike, polish

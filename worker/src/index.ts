@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { subway } from "./subway";
+import { bus } from "./bus";
 
 export type Env = {
   MTA_BUSTIME_KEY?: string;
@@ -23,6 +25,7 @@ app.get("/health", (c) =>
   }),
 );
 
-// Phase 1+ feed routes are added here, e.g. app.route("/subway", subway)
+app.route("/subway", subway);
+app.route("/bus", bus);
 
 export default app;

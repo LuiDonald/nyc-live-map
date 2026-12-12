@@ -34,3 +34,17 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(-
 @media (max-width: 600px) {
   .panel { width: auto; right: 12px; max-height: 45%; }
 }
+.layer-status { font-size: 11px; color: var(--muted); margin: -1px 0 3px 24px; }
+
+/* Popups */
+.maplibregl-popup-content { background: #111821; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+.maplibregl-popup-tip { border-top-color: #111821 !important; border-bottom-color: #111821 !important; }
+.maplibregl-popup-close-button { color: var(--muted); font-size: 16px; }
+.pop h3 { font-size: 14px; margin: 0 0 6px; display: flex; align-items: center; gap: 6px; padding-right: 14px; }
+.pop h4 { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 4px; }
+.pop p { font-size: 12px; margin: 4px 0; }
+.pop .muted { color: var(--muted); font-size: 11px; }
+.route-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: 11px; font-weight: 700; }
+.arr { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 2px 0; }
+.arr .dest { flex: 1; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arr .min { color: #7ee787; font-variant-numeric: tabular-nums; }
