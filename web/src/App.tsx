@@ -6,10 +6,11 @@ import { LAYERS, type LayerDef } from "./layers";
 import { Attention } from "./Attention";
 import { Commute } from "./Commute";
 import { njtRailLayer } from "./layers/njt";
+import { ferryLayer } from "./layers/ferry";
 import type { MapLayer } from "./layers/types";
 import { subwayLayer } from "./layers/subway";
 import { busLayer } from "./layers/bus";
-import { speedsLayer, camerasLayer, incidentsLayer } from "./layers/roads";
+import { speedsLayer, camerasLayer, incidentsLayer, crossingsLayer } from "./layers/roads";
 import { aircraftLayer, airportsLayer, shipsLayer } from "./layers/sky";
 import { weatherLayer, citibikeLayer } from "./layers/city";
 
@@ -20,6 +21,7 @@ const IMPL: Record<string, MapLayer> = {
   subway: subwayLayer,
   bus: busLayer,
   speeds: speedsLayer,
+  crossings: crossingsLayer,
   cameras: camerasLayer,
   incidents: incidentsLayer,
   planes: aircraftLayer,
@@ -28,6 +30,7 @@ const IMPL: Record<string, MapLayer> = {
   weather: weatherLayer,
   citibike: citibikeLayer,
   "njt-rail": njtRailLayer,
+  ferry: ferryLayer,
 };
 const DEFAULT_ON = ["subway"];
 

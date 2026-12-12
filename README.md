@@ -29,6 +29,19 @@ unzip -o /tmp/subway.zip -d /tmp/subway
 npm run data:subway -- /tmp/subway
 ```
 
+Ferry routes, piers and timetables are built the same way from the NYC Ferry and Staten Island Ferry timetables:
+
+```bash
+curl -L -o /tmp/nycferry.zip http://nycferry.connexionz.net/rtt/public/resource/gtfs.zip
+curl -L -o /tmp/siferry.zip https://www.nyc.gov/html/dot/downloads/misc/siferry-gtfs.zip
+unzip -o /tmp/nycferry.zip -d /tmp/nycferry && unzip -o /tmp/siferry.zip -d /tmp/siferry
+npm run data:ferry -- nf=/tmp/nycferry si=/tmp/siferry
+```
+
+NYC Ferry boats use live GPS when its feed reports them; other boats (and the Staten Island Ferry, which has no live feed) are placed along the route by timetable.
+
+Bridge and tunnel times: no open feed publishes Port Authority crossing times (GWB, Lincoln, Holland), so the crossings layer uses NYC DOT's sensors on 10 crossings and their approaches. Holland Tunnel, Goethals, Bayonne and Outerbridge have no sensors in that feed.
+
 Live train positions are estimated: MTA publishes arrival times, not GPS, so each train is placed along the track between its last and next stop by time. Buses use real GPS from Bus Time.
 
 Road speeds come from NYC DOT's Traffic Speeds dataset on NYC Open Data. It sometimes lags by hours; the panel shows how old the reading is. The feed's coordinates contain typos and truncated numbers, which the Worker filters out.
@@ -55,4 +68,5 @@ See [KEYS.md](KEYS.md) for the checklist.
 - [x] Phase 2: road speeds, cameras, incidents (incidents need `NY511_KEY`)
 - [x] Phase 3: aircraft, ships, airport delays (ships need `AISSTREAM_KEY`)
 - [x] Phase 4: weather, Citi Bike, "Right now" list, legends, phone layout, credits
+- [x] Bridges & tunnels (NYC DOT sensors on 10 crossings) and ferries (NYC Ferry live + timetable, Staten Island Ferry timetable)
 - [~] Phase 6: Edison ⇄ Penn commute panel (weather + subway at Penn work now; NJ Transit times and the NJ Transit train layer need `NJT_USERNAME`/`NJT_PASSWORD`). NJ Transit buses: not started; they use a separate API host (pcsdata.njtransit.com) to explore once the login works.

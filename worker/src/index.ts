@@ -5,6 +5,7 @@ import { roads } from "./roads";
 import { sky } from "./sky";
 import { city } from "./city";
 import { njt } from "./njt";
+import { ferry } from "./ferry";
 
 export type Env = {
   MTA_BUSTIME_KEY?: string;
@@ -35,5 +36,6 @@ app.route("/roads", roads);
 app.route("/sky", sky);
 app.route("/city", city);
 app.route("/njt", njt);
+app.route("/ferry", ferry);
 
 export default app;

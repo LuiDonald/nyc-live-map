@@ -69,3 +69,37 @@ export const incidentsLayer = polledLayer({
     return `${n("incident")} incidents · ${n("closure")} closures · ${n("roadwork")} roadworks`;
   },
 });
+
+// Bridge and tunnel crossings: worst NYC DOT reading on each crossing and its approaches
+const CROSS_COLOR = [
+  "case",
+  ["<=", ["get", "mph"], 0], "#6e7681",
+  ["<", ["get", "mph"], 15], "#f85149",
+  ["<", ["get", "mph"], 30], "#d29922",
+  "#3fb950",
+] as unknown as maplibregl.ExpressionSpecification;
+
+export const crossingsLayer = polledLayer({
+  source: "crossings",
+  url: "/api/roads/crossings",
+  refreshMs: 120000,
+  layers: [
+    { id: "crossings", type: "circle", source: "crossings",
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 6, 14, 11], "circle-color": "#0b0f14",
+        "circle-stroke-color": CROSS_COLOR, "circle-stroke-width": 3 } },
+    { id: "crossing-labels", type: "symbol", source: "crossings", minzoom: 10,
+      layout: {
+        "text-field": ["concat", ["get", "name"], "\n", ["case", [">", ["get", "mph"], 0], ["concat", ["to-string", ["get", "mph"]], " mph"], "no reading"]],
+        "text-font": ["Noto Sans Bold"], "text-size": 10, "text-offset": [0, 1.6], "text-anchor": "top" },
+      paint: { "text-color": CROSS_COLOR, "text-halo-color": "#0b0f14", "text-halo-width": 1.4 } },
+  ],
+  clickLayer: "crossings",
+  popup: (p) => {
+    const links = JSON.parse(String(p.links || "[]")) as { name: string; mph: number; min: number }[];
+    const rows = links
+      .map((l) => `<div class="arr"><span class="dest" title="${esc(l.name)}">${esc(l.name)}</span><span class="min">${l.mph > 0 ? `${l.mph} mph · ${l.min} min` : "no reading"}</span></div>`)
+      .join("");
+    return `<div class="pop"><h3>${esc(p.name)}</h3>${rows || "<p>No sensors on this crossing.</p>"}<p class="muted">NYC DOT sensors on the crossing and its approaches</p></div>`;
+  },
+  status: (j) => `${j.features.length} crossings · ${ago(j.asOf)}`,
+});

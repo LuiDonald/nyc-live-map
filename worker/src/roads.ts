@@ -55,11 +55,50 @@ async function speeds() {
     if (clean.length < 2) continue;
     features.push({
       type: "Feature",
-      properties: { id: r.link_id, name: r.link_name, borough: r.borough, mph: Math.round(Number(r.speed)), asOf: r.data_as_of },
+      properties: { id: r.link_id, name: r.link_name, borough: r.borough, mph: Math.round(Number(r.speed)), tt: Math.round(Number(r.travel_time) || 0), asOf: r.data_as_of },
       geometry: { type: "LineString", coordinates: clean },
     });
   }
   return { asOf, type: "FeatureCollection", features };
+}
+
+// ---- Bridge and tunnel crossings, from the NYC DOT links that cross them.
+// No open feed publishes Port Authority (GWB, Lincoln, Holland) crossing times,
+// so this uses NYC DOT's own sensors on the crossings and their approaches.
+const CROSSINGS: { name: string; match: RegExp; at: [number, number] }[] = [
+  { name: "Lincoln Tunnel", match: /LINCOLN TUNNEL/i, at: [-74.0111, 40.7625] },
+  { name: "George Washington Bridge", match: /GWB/i, at: [-73.9528, 40.8517] },
+  { name: "Hugh L. Carey Tunnel", match: /^BBT|BBT Manhattan Portal/i, at: [-74.0115, 40.6955] },
+  { name: "Queens-Midtown Tunnel", match: /^QMT/i, at: [-73.9655, 40.7445] },
+  { name: "Brooklyn Bridge", match: /BKN Bridge/i, at: [-73.9969, 40.7061] },
+  { name: "Manhattan Bridge", match: /MAN Bridge/i, at: [-73.9907, 40.7075] },
+  { name: "RFK Bridge", match: /TBB|RFK Bridge/i, at: [-73.9265, 40.7799] },
+  { name: "Whitestone Bridge", match: /BWB/i, at: [-73.8295, 40.8013] },
+  { name: "Throgs Neck Bridge", match: /TNB/i, at: [-73.7945, 40.8005] },
+  { name: "Verrazzano-Narrows Bridge", match: /VNB/i, at: [-74.0455, 40.6066] },
+];
+
+type SpeedFeature = { properties: { name: string; mph: number; tt: number; asOf: string } };
+function crossingsFrom(sp: { asOf: string; features: SpeedFeature[] }) {
+  return {
+    asOf: sp.asOf,
+    type: "FeatureCollection",
+    features: CROSSINGS.map((c) => {
+      const links = sp.features.map((f) => f.properties).filter((p) => c.match.test(p.name));
+      const live = links.filter((l) => l.mph > 0);
+      const slowest = live.length ? Math.min(...live.map((l) => l.mph)) : 0;
+      return {
+        type: "Feature",
+        properties: {
+          name: c.name,
+          mph: slowest, // worst reading on the crossing or its approaches; 0 = no reading
+          links: JSON.stringify(links.map((l) => ({ name: l.name, mph: l.mph, min: Math.round(l.tt / 6) / 10 }))),
+          readings: live.length,
+        },
+        geometry: { type: "Point", coordinates: c.at },
+      };
+    }),
+  };
 }
 
 // ---- Traffic cameras: NYC DOT
@@ -112,7 +151,15 @@ async function incidents(key: string) {
 export const roads = new Hono<{ Bindings: Env }>()
   .get("/speeds", async (c) => {
     try {
-      return c.json(await memo(c.executionCtx as ExecutionContext, "speeds:v2", 120, speeds));
+      return c.json(await memo(c.executionCtx as ExecutionContext, "speeds:v3", 120, speeds));
+    } catch (e) {
+      return c.json({ error: "upstream", message: String(e) }, 502);
+    }
+  })
+  .get("/crossings", async (c) => {
+    try {
+      const sp = await memo(c.executionCtx as ExecutionContext, "speeds:v3", 120, speeds);
+      return c.json(crossingsFrom(sp as unknown as { asOf: string; features: SpeedFeature[] }));
     } catch (e) {
       return c.json({ error: "upstream", message: String(e) }, 502);
     }
