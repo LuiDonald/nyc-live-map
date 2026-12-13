@@ -172,7 +172,7 @@ export default function App() {
         ))}
         <footer className="credits">
           Data: MTA, NYC DOT, NYC Open Data, 511NY, FAA, National Weather Service, Citi Bike (Lyft), adsb.lol (ODbL),
-          aisstream.io, NJ Transit. Map © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Train positions are
+          Pelyr OPEN-AIS, NJ Transit, Port Authority, 511NJ. Map © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Train positions are
           estimated from arrival times.
         </footer>
         </div>

@@ -52,7 +52,7 @@ Road speeds come from NYC DOT's Traffic Speeds dataset on NYC Open Data. It some
 
 Aircraft come from [adsb.lol](https://adsb.lol) (open ADS-B data, ODbL), 45 nm around the harbour. Airport status comes from the FAA NAS Status feed for JFK, LGA, EWR and TEB. Weather comes from the National Weather Service (alerts for seven points from the Bronx to Edison; conditions at Central Park, Newark and Somerset Airport for Edison). Citi Bike comes from its public GBFS feed. NJ Transit uses the RailData API (raildata.njtransit.com, multipart POST, token cached 20 h); endpoint and field names follow the open-source [jtarrio/raildata](https://github.com/jtarrio/raildata) client and are untested until the login is set.
 
-Ships come from the aisstream.io WebSocket: each refresh listens for a few seconds and merges into the last snapshot, so the harbour fills in over a few minutes.
+Ships come from Pelyr's OPEN-AIS API (free for non-commercial use): one request a minute returns every vessel in the harbour box. Buoys, beacons and implausible positions are dropped. aisstream.io is still supported as a fallback (`AISSTREAM_KEY`) but has closed new sign-ups.
 
 ## API keys (all free)
 
@@ -62,7 +62,7 @@ See [KEYS.md](KEYS.md) for the checklist.
 |---|---|---|
 | `MTA_BUSTIME_KEY` | Live bus positions | https://register.developer.obanyc.com/ |
 | `NY511_KEY` | Incidents, roadworks, cameras | https://511ny.org/developers |
-| `AISSTREAM_KEY` | Ships (optional) | https://aisstream.io |
+| `PELYR_KEY` | Ships | https://pelyr.com/free-ais/ |
 | `NJT_USERNAME` / `NJT_PASSWORD` | NJ Transit (Phase 6) | https://developer.njtransit.com |
 
 ## Roadmap

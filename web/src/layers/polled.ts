@@ -28,7 +28,7 @@ export function polledLayer(o: Options): MapLayer {
       const res = await fetch(o.url);
       const j = await res.json();
       if (!res.ok) {
-        setStatus(j.error === "no_key" ? o.noKeyMessage ?? "Needs an API key" : "Feed unavailable");
+        setStatus(j.error === "no_key" ? o.noKeyMessage ?? "Needs an API key" : j.error === "not_approved" ? "Login saved; awaiting NJ Transit approval" : "Feed unavailable");
         return;
       }
       (map.getSource(o.source) as maplibregl.GeoJSONSource | undefined)?.setData(j);

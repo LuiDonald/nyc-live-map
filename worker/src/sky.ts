@@ -137,6 +137,49 @@ async function ships(key: string, ctx: ExecutionContext) {
   };
 }
 
+// ---- Ships: Pelyr OPEN-AIS HTTPS API (free, non-commercial; key). One request per refresh
+// returns every vessel in the box. Free plan allows 2 requests a minute; we make 1.
+const SHIP_TYPES: [number, number, string][] = [
+  [30, 30, "Fishing"], [31, 32, "Towing"], [35, 35, "Military"], [36, 36, "Sailing"], [37, 37, "Pleasure craft"],
+  [50, 50, "Pilot"], [51, 51, "Search and rescue"], [52, 52, "Tug"], [55, 55, "Law enforcement"],
+  [60, 69, "Passenger"], [70, 79, "Cargo"], [80, 89, "Tanker"],
+];
+const shipType = (t: number | null | undefined) => (t == null ? "" : SHIP_TYPES.find(([a, b]) => t >= a && t <= b)?.[2] ?? "");
+
+async function pelyrShips(key: string, ctx: ExecutionContext) {
+  const headers = { Authorization: `Bearer ${key}`, "User-Agent": "nyc-live-map prototype" };
+  const sources = await memo(ctx, "pelyr:sources", 86400, async () => {
+    const r = await fetch("https://api.pelyr.com/v1/sources", { headers });
+    if (!r.ok) return {} as Record<string, string>;
+    const j = (await r.json()) as { sources: { id: string; attribution: string }[] };
+    return Object.fromEntries(j.sources.map((x) => [x.id, x.attribution]));
+  });
+  const r = await fetch("https://api.pelyr.com/v1/vessels?bbox=-74.4,40.38,-73.6,40.95&max=1000", { headers });
+  if (r.status === 401 || r.status === 403) throw new Error(`Pelyr rejected the key (${r.status})`);
+  if (!r.ok) throw new Error(`Pelyr ${r.status}`);
+  const j = (await r.json()) as { vessels: { mmsi: number; position: any; static?: any }[] };
+  const features = [];
+  for (const v of j.vessels) {
+    const p = v.position;
+    if (!/^[2-7]\d{8}$/.test(String(v.mmsi))) continue; // ships only: skip buoys, beacons, aircraft
+    if (p.plausibility === "low") continue;
+    const age = (Date.now() - Date.parse(p.ts)) / 1000;
+    if (age > 30 * 60) continue;
+    const st = v.static ?? {};
+    features.push({
+      type: "Feature",
+      properties: {
+        mmsi: v.mmsi, name: String(st.name ?? "").trim(), sog: p.sog ?? 0, cog: Math.round(p.cog ?? 0),
+        hdg: p.heading == null || p.heading === 511 ? Math.round(p.cog ?? 0) : p.heading,
+        kind: shipType(st.type), dest: String(st.dest ?? "").trim(), len: st.length ?? null, age: Math.round(age),
+        src: sources[p.license] || "Pelyr",
+      },
+      geometry: { type: "Point", coordinates: [r5(p.lon), r5(p.lat)] },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
 const fail = (e: unknown) => ({ error: "upstream", message: String(e) });
 
 export const sky = new Hono<{ Bindings: Env }>()
@@ -149,9 +192,13 @@ export const sky = new Hono<{ Bindings: Env }>()
     catch (e) { return c.json(fail(e), 502); }
   })
   .get("/ships", async (c) => {
-    const key = c.env.AISSTREAM_KEY;
-    if (!key) return c.json({ error: "no_key", message: "Add AISSTREAM_KEY to worker/.dev.vars" }, 503);
     const ctx = c.executionCtx as ExecutionContext;
-    try { return c.json(await memo(ctx, "ships", 60, () => ships(key, ctx))); }
+    const pelyr = c.env.PELYR_KEY, ais = c.env.AISSTREAM_KEY;
+    if (!pelyr && !ais) return c.json({ error: "no_key", message: "Add PELYR_KEY to worker/.dev.vars" }, 503);
+    try {
+      return c.json(pelyr
+        ? await memo(ctx, "ships:pelyr", 60, () => pelyrShips(pelyr, ctx))
+        : await memo(ctx, "ships", 60, () => ships(ais!, ctx)));
+    }
     catch (e) { return c.json(fail(e), 502); }
   });

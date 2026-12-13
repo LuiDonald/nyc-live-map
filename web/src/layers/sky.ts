@@ -103,7 +103,7 @@ const shipsBase = polledLayer({
   source: "ships",
   url: "/api/sky/ships",
   refreshMs: 60000,
-  noKeyMessage: "Needs aisstream.io key",
+  noKeyMessage: "Needs Pelyr key",
   layers: [
     { id: "ships", type: "symbol", source: "ships",
       layout: { "icon-image": "ship", "icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 14, 0.8],
@@ -112,7 +112,7 @@ const shipsBase = polledLayer({
   ],
   clickLayer: "ships",
   popup: (p) =>
-    `<div class="pop"><h3>⚓ ${esc(p.name || `MMSI ${p.mmsi}`)}</h3><p><b>${esc(Number(p.sog).toFixed(1))} kn</b> · course ${esc(p.cog)}°</p><p class="muted">MMSI ${esc(p.mmsi)} · AIS via aisstream.io</p></div>`,
+    `<div class="pop"><h3>⚓ ${esc(p.name || `MMSI ${p.mmsi}`)}</h3>${p.kind ? `<p>${esc(p.kind)}${p.len && p.len !== "null" ? ` · ${esc(p.len)} m` : ""}</p>` : ""}<p><b>${esc(Number(p.sog).toFixed(1))} kn</b> · course ${esc(p.cog)}°${p.dest ? ` · to ${esc(p.dest)}` : ""}</p><p class="muted">MMSI ${esc(p.mmsi)}${p.age != null && p.age !== "null" ? ` · ${Math.max(1, Math.round(Number(p.age) / 60))} min ago` : ""} · ${esc(p.src || "AIS")}</p></div>`,
   status: (j) => `${j.features.length} vessels`,
 });
 

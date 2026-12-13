@@ -26,7 +26,7 @@ function clock(s: string) {
 }
 
 export function Commute() {
-  const [njt, setNjt] = useState<{ state: "loading" | "nokey" | "error" | "ok"; toNY: Dep[]; toEdison: Dep[] }>({ state: "loading", toNY: [], toEdison: [] });
+  const [njt, setNjt] = useState<{ state: "loading" | "nokey" | "pending" | "error" | "ok"; toNY: Dep[]; toEdison: Dep[] }>({ state: "loading", toNY: [], toEdison: [] });
   const [subway, setSubway] = useState<{ r: string; dir: string; min: number }[]>([]);
   const [weather, setWeather] = useState<Conditions>([]);
   const [net, setNet] = useState<Net | null>(null);
@@ -42,7 +42,7 @@ export function Commute() {
       const [n, s, w] = await Promise.all([getJson("/api/njt/commute"), getJson("/api/subway"), getJson("/api/city/weather")]);
       if (!alive) return;
       if (n.ok) setNjt({ state: "ok", toNY: n.json.toNY, toEdison: n.json.toEdison });
-      else setNjt({ state: n.json?.error === "no_key" ? "nokey" : "error", toNY: [], toEdison: [] });
+      else setNjt({ state: n.json?.error === "no_key" ? "nokey" : n.json?.error === "not_approved" ? "pending" : "error", toNY: [], toEdison: [] });
       if (s.ok) {
         const now = Date.now() / 1000;
         const rows: { r: string; dir: string; min: number }[] = [];
@@ -98,6 +98,8 @@ export function Commute() {
       </div>
       {njt.state === "nokey" ? (
         <p className="key-note">NJ Transit times appear once your NJ Transit developer login is in <code>worker/.dev.vars</code>.</p>
+      ) : njt.state === "pending" ? (
+        <p className="key-note">NJ Transit login saved. Times appear once NJ Transit approves your RailData request (check its status at developer.njtransit.com).</p>
       ) : njt.state === "error" ? (
         <p className="muted small">NJ Transit feed unavailable right now.</p>
       ) : (

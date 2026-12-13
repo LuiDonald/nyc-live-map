@@ -7,6 +7,13 @@ import type { Env } from "./index";
 // often tokens can be requested, so it is cached for 20 hours.
 // Endpoint and field names follow the open-source jtarrio/raildata client;
 // they are untested here until NJT_USERNAME / NJT_PASSWORD are set.
+// "Missing user account" means NJ Transit hasn't approved the API request for this login yet.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const njtError = (c: any, e: unknown) =>
+  /missing user account/i.test(String(e))
+    ? c.json({ error: "not_approved", message: "NJ Transit has not approved RailData access for this login yet" }, 503)
+    : c.json({ error: "upstream", message: String(e) }, 502);
+
 const BASE = "https://raildata.njtransit.com/api/TrainData";
 const edge = () => (caches as unknown as { default: Cache }).default;
 const ck = (k: string) => `https://cache.internal/njt/${k}`;
@@ -85,7 +92,7 @@ export const njt = new Hono<{ Bindings: Env }>()
         };
       }));
     } catch (e) {
-      return c.json({ error: "upstream", message: String(e) }, 502);
+      return njtError(c, e);
     }
   })
   // Edison <-> New York Penn: next trains each way
@@ -104,6 +111,6 @@ export const njt = new Hono<{ Bindings: Env }>()
         return { toNY, toEdison };
       }));
     } catch (e) {
-      return c.json({ error: "upstream", message: String(e) }, 502);
+      return njtError(c, e);
     }
   });

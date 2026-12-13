@@ -15,6 +15,7 @@ export type Env = {
   NJT_USERNAME?: string;
   NJT_PASSWORD?: string;
   TOMTOM_KEY?: string;
+  PELYR_KEY?: string;
 };
 
 const app = new Hono<{ Bindings: Env }>().basePath("/api");
@@ -29,6 +30,7 @@ app.get("/health", (c) =>
       aisstream: !!c.env.AISSTREAM_KEY,
       njTransit: !!(c.env.NJT_USERNAME && c.env.NJT_PASSWORD),
       tomtom: !!c.env.TOMTOM_KEY,
+      pelyr: !!c.env.PELYR_KEY,
     },
   }),
 );
