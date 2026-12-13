@@ -15,6 +15,7 @@ const AIRPORT_LEGEND: [string, string][] = [["#3fb950", "normal"], ["#58a6ff", "
 
 export const LAYERS: LayerDef[] = [
   { id: "subway", label: "Subway trains", group: "Transit", phase: 1, ready: true },
+  { id: "rail", label: "LIRR & Metro-North", group: "Transit", phase: 9, ready: true },
   { id: "bus", label: "MTA buses (live GPS)", group: "Transit", phase: 1, ready: true },
   { id: "flow", label: "Traffic flow, all roads (TomTom)", group: "Roads", phase: 8, ready: true, legend: SPEED_LEGEND.slice(0, 3) },
   { id: "speeds", label: "Road speeds", group: "Roads", phase: 2, ready: true, legend: SPEED_LEGEND },
