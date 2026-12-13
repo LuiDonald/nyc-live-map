@@ -30,5 +30,5 @@ export const LAYERS: LayerDef[] = [
   { id: "path", label: "PATH trains", group: "NJ Corridor", phase: 8, ready: true },
   { id: "nj-roads", label: "NJ road events (511NJ)", group: "NJ Corridor", phase: 8, ready: true },
   { id: "njt-rail", label: "NJ Transit trains", group: "NJ Corridor", phase: 6, ready: true },
-  { id: "njt-bus", label: "NJ Transit buses", group: "NJ Corridor", phase: 6, ready: false },
+  { id: "njt-bus", label: "NJ Transit buses", group: "NJ Corridor", phase: 6, ready: true },
 ];

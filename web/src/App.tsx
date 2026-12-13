@@ -8,6 +8,7 @@ import { Commute } from "./Commute";
 import { njtRailLayer } from "./layers/njt";
 import { ferryLayer } from "./layers/ferry";
 import { pathLayer } from "./layers/path";
+import { njbusLayer } from "./layers/njbus";
 import type { MapLayer } from "./layers/types";
 import { subwayLayer } from "./layers/subway";
 import { busLayer } from "./layers/bus";
@@ -32,6 +33,7 @@ const IMPL: Record<string, MapLayer> = {
   weather: weatherLayer,
   citibike: citibikeLayer,
   "njt-rail": njtRailLayer,
+  "njt-bus": njbusLayer,
   ferry: ferryLayer,
   path: pathLayer,
   "nj-roads": njRoadsLayer,

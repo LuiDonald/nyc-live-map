@@ -44,6 +44,8 @@ PATH lines and stations come from the PATH timetable (`curl -L -o /tmp/path.zip 
 
 New Jersey roads: 511NJ has no developer API, but publishes a public RSS feed of all active NJ events with coordinates, refreshed each minute. Live speeds on NJ roads (Turnpike, Parkway, Route 1) need a TomTom key (optional; free tier); the tiles go through the Worker so the key stays secret.
 
+NJ Transit bus routes and stops come from the NJT bus timetable (`curl -L -o /tmp/njbus.zip https://files.mobilitydatabase.org/mdb-508/latest.zip && unzip -o /tmp/njbus.zip -d /tmp/njbus && npm run data:njbus -- /tmp/njbus`). The script keeps each route's main shapes inside the map area, simplified, and every stop with the routes that serve it. Live bus GPS and stop departures come from NJ Transit's BusData API (`/api/njbus/buses`, `/api/njbus/stop/<stop number>`), using the same developer login as RailData once NJ Transit approves BusData access.
+
 Bridge and tunnel times: no open feed publishes Port Authority crossing times (GWB, Lincoln, Holland), so the crossings layer uses NYC DOT's sensors on 10 crossings and their approaches. Holland Tunnel, Goethals, Bayonne and Outerbridge have no sensors in that feed.
 
 Live train positions are estimated: MTA publishes arrival times, not GPS, so each train is placed along the track between its last and next stop by time. Buses use real GPS from Bus Time.
@@ -74,4 +76,5 @@ See [KEYS.md](KEYS.md) for the checklist.
 - [x] Phase 4: weather, Citi Bike, "Right now" list, legends, phone layout, credits
 - [x] Bridges & tunnels (NYC DOT sensors on 10 crossings) and ferries (NYC Ferry live + timetable, Staten Island Ferry timetable)
 - [x] PATH trains (RidePATH arrivals, positions estimated) and NJ road events (511NJ: crashes, closures, roadworks, stadium events); optional TomTom flow tiles for speeds on every road
+- [x] NJ Transit bus routes and stops (timetable); live buses and stop departures built, awaiting NJT approval
 - [~] Phase 6: Edison ⇄ Penn commute panel (weather + subway at Penn work now; NJ Transit times and the NJ Transit train layer need `NJT_USERNAME`/`NJT_PASSWORD`). NJ Transit buses: not started; they use a separate API host (pcsdata.njtransit.com) to explore once the login works.

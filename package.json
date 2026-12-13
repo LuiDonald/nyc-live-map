@@ -12,7 +12,8 @@
     "build": "npm run build -w web",
     "data:subway": "node scripts/build-subway.mjs",
     "data:ferry": "node scripts/build-ferry.mjs",
-    "data:path": "node scripts/build-path.mjs"
+    "data:path": "node scripts/build-path.mjs",
+    "data:njbus": "node scripts/build-njbus.mjs"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
