@@ -23,18 +23,22 @@ export function polledLayer(o: Options): MapLayer {
   const leave = (map: maplibregl.Map) => () => (map.getCanvas().style.cursor = "");
   let onEnter: (() => void) | null = null, onLeave: (() => void) | null = null;
 
+  let lastOk = 0; // when this layer last got good data; on failure the map keeps showing it
+  const down = () =>
+    lastOk ? `Source not responding · showing data from ${Math.max(1, Math.round((Date.now() - lastOk) / 60000))} min ago` : "Source not responding · retrying";
   async function load(map: maplibregl.Map, setStatus: SetStatus) {
     try {
       const res = await fetch(o.url);
       const j = await res.json();
       if (!res.ok) {
-        setStatus(j.error === "no_key" ? o.noKeyMessage ?? "Needs an API key" : j.error === "not_approved" ? "Login saved; awaiting NJ Transit approval" : "Feed unavailable");
+        setStatus(j.error === "no_key" ? o.noKeyMessage ?? "Needs an API key" : j.error === "not_approved" ? "Waiting on NJ Transit data access" : down());
         return;
       }
       (map.getSource(o.source) as maplibregl.GeoJSONSource | undefined)?.setData(j);
+      lastOk = Date.now();
       setStatus(o.status ? o.status(j) : `${j.features.length} shown`);
     } catch {
-      setStatus("Feed unavailable");
+      setStatus(down());
     }
   }
 

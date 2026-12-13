@@ -1,15 +1,7 @@
 import { Hono } from "hono";
+import { memo } from "./cache";
 import type { Env } from "./index";
 
-const edge = () => (caches as unknown as { default: Cache }).default;
-async function memo<T>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>): Promise<T> {
-  const k = `https://cache.internal/${key}`;
-  const hit = await edge().match(k);
-  if (hit) return hit.json();
-  const v = await build();
-  ctx.waitUntil(edge().put(k, new Response(JSON.stringify(v), { headers: { "Cache-Control": `public, max-age=${ttl}` } })));
-  return v;
-}
 const NWS = { headers: { "User-Agent": "nyc-live-map (prototype)", Accept: "application/geo+json" } };
 
 // ---- Weather: NWS alerts for points across the region, plus current conditions

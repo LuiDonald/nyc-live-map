@@ -121,3 +121,4 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(-
 .bullet { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 4px; border-radius: 3px; font-size: 9px; font-weight: 700; font-style: normal; color: #fff; line-height: 1; vertical-align: 1px; }
 .bullet.round { border-radius: 50%; padding: 0; width: 14px; }
 .delays li b.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.credits p { margin: 0 0 6px; }

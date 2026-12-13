@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { memo as sharedMemo } from "./cache";
 import type { Env } from "./index";
 
 // NJ Transit BusData API (BUSDV2). Multipart POSTs to
@@ -42,13 +43,7 @@ async function call(env: Env, ctx: ExecutionContext, method: string, fields: Rec
   }
 }
 
-async function memo<T>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>): Promise<T> {
-  const hit = await edge().match(ck(key));
-  if (hit) return hit.json();
-  const v = await build();
-  ctx.waitUntil(edge().put(ck(key), new Response(JSON.stringify(v), { headers: { "Cache-Control": `public, max-age=${ttl}` } })));
-  return v;
-}
+const memo = <T,>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>) => sharedMemo(ctx, `njbus/${key}`, ttl, build);
 
 // Two circles (radius in miles) cover Hudson/Essex/Bergen and Middlesex/Union/Somerset.
 const CENTERS: [number, number, number][] = [[40.78, -74.12, 15], [40.52, -74.38, 15]];

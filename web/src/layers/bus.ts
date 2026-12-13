@@ -24,14 +24,14 @@ async function load(map: maplibregl.Map, setStatus: SetStatus) {
   try {
     const res = await fetch(`/api/bus?bbox=${bbox}`);
     const j = await res.json();
-    if (!res.ok) { setStatus(j.error === "no_key" ? "Needs MTA Bus Time key" : "Bus feed unavailable"); return; }
+    if (!res.ok) { setStatus(j.error === "no_key" ? "Needs MTA Bus Time key" : "Source not responding · retrying"); return; }
     src.setData({
       type: "FeatureCollection",
       features: (j.buses as Bus[]).map((x) => ({ type: "Feature", properties: { ...x }, geometry: { type: "Point", coordinates: [x.lon, x.lat] } })),
     });
     setStatus(`${j.buses.length} in view`);
   } catch {
-    setStatus("Bus feed unavailable");
+    setStatus("Source not responding · retrying");
   }
 }
 

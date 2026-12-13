@@ -1,17 +1,8 @@
 import { Hono } from "hono";
+import { memo } from "./cache";
 import type { Env } from "./index";
 
-const edge = () => (caches as unknown as { default: Cache }).default;
 
-// Cache a computed JSON payload under a synthetic key for `ttl` seconds.
-async function memo<T>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>): Promise<T> {
-  const k = `https://cache.internal/${key}`;
-  const hit = await edge().match(k);
-  if (hit) return hit.json();
-  const value = await build();
-  ctx.waitUntil(edge().put(k, new Response(JSON.stringify(value), { headers: { "Cache-Control": `public, max-age=${ttl}` } })));
-  return value;
-}
 
 const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
 

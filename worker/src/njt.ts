@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { memo as sharedMemo } from "./cache";
 import type { Env } from "./index";
 
 // NJ Transit RailData API. Every method is a multipart POST to
@@ -50,13 +51,7 @@ async function call(env: Env, ctx: ExecutionContext, method: string, fields: Rec
   }
 }
 
-async function memo<T>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>): Promise<T> {
-  const hit = await edge().match(ck(key));
-  if (hit) return hit.json();
-  const v = await build();
-  ctx.waitUntil(edge().put(ck(key), new Response(JSON.stringify(v), { headers: { "Cache-Control": `public, max-age=${ttl}` } })));
-  return v;
-}
+const memo = <T,>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>) => sharedMemo(ctx, `njt/${key}`, ttl, build);
 
 export type Departure = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number; color: string; stops?: string[] };
 

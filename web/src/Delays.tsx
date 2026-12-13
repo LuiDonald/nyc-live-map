@@ -46,7 +46,7 @@ const subwayChip = (r: string): Chip => ({ t: r === "GS" || r === "FS" || r === 
 
 type RailRoutes = Record<string, { name: string; color: string }>;
 let railRoutes: Promise<RailRoutes> | null = null;
-const loadRailRoutes = () => (railRoutes ??= getJson("/data/rail-net.json").then((d) => d?.routes ?? {}));
+const loadRailRoutes = () => (railRoutes ??= getJson("/data/rail-routes.json").then((d) => d ?? {}));
 
 const SYS: Record<string, { mode: Mode; label: string }> = {
   subway: { mode: "subway", label: "" },
@@ -60,18 +60,10 @@ const SYS: Record<string, { mode: Mode; label: string }> = {
 };
 
 async function collect(): Promise<{ items: Item[]; conditions: Conditions; failed: string[]; updated?: string }> {
-  const [alerts, rail, routes, weather, airports, speeds, incidents, nj] = await Promise.all([
-    getJson("/api/alerts"),
-    getJson("/api/rail"),
-    loadRailRoutes(),
-    getJson("/api/city/weather"),
-    getJson("/api/sky/airports"),
-    getJson("/api/roads/speeds"),
-    getJson("/api/roads/incidents"),
-    getJson("/api/roads/nj"),
-  ]);
+  const [d, routes] = await Promise.all([getJson("/api/delays"), loadRailRoutes()]);
+  const { alerts, rail, weather, airports, speeds, incidents, nj } = d ?? {};
   const items: Item[] = [];
-  const failed: string[] = alerts ? [...alerts.failed] : ["transit alerts"];
+  const failed: string[] = !d ? ["all feeds"] : alerts ? [...alerts.failed] : ["transit alerts"];
 
   // ---- Transit service alerts
   for (const a of alerts?.alerts ?? []) {
@@ -87,11 +79,11 @@ async function collect(): Promise<{ items: Item[]; conditions: Conditions; faile
   }
 
   // ---- Trains running late right now (LIRR reports lateness per train)
-  const late = (rail?.trains ?? []).filter((t: any) => (t.delay ?? 0) >= LATE_S).sort((a: any, b: any) => b.delay - a.delay);
+  const late = (rail?.late ?? []).filter((t: any) => t.delay >= LATE_S).sort((a: any, b: any) => b.delay - a.delay);
   for (const [sys, label] of [["L", "LIRR"], ["M", "Metro-North"]] as const) {
     const ts = late.filter((t: any) => t.sys === sys);
     if (!ts.length) continue;
-    const total = (rail.trains as any[]).filter((t) => t.sys === sys).length;
+    const total = rail.total[sys];
     const branches = [...new Set(ts.map((t: any) => t.r))] as string[];
     items.push({
       key: `late:${sys}`,
@@ -118,9 +110,9 @@ async function collect(): Promise<{ items: Item[]; conditions: Conditions; faile
     items.push({ key: `apt:${p.code}`, mode: "other", sev: Math.min(3, p.severity + 1), type: "Airport", title: `${p.code} ${p.severity >= 3 ? "ground stop / closure" : "delays"}`, detail: issue?.text, at: f.geometry.coordinates });
   }
   // ---- Roads: NYC
-  const slow = (speeds?.features ?? []).filter((f: any) => f.properties.mph > 0 && f.properties.mph < 15);
+  const slow = speeds?.slow ?? [];
   if (slow.length) {
-    const worst = [...slow].sort((a: any, b: any) => a.properties.mph - b.properties.mph);
+    const worst = [...slow].sort((a: any, b: any) => a.mph - b.mph);
     const stale = Date.now() - new Date(speeds.asOf).getTime() > 3600000;
     items.push({
       key: "slow",
@@ -128,8 +120,8 @@ async function collect(): Promise<{ items: Item[]; conditions: Conditions; faile
       sev: stale ? 0 : 2, // an hours-old reading is background, not an alert
       type: "Slow traffic",
       title: `${slow.length} slow NYC road${slow.length > 1 ? "s" : ""} (under 15 mph)`,
-      detail: worst.slice(0, 4).map((f: any) => `${f.properties.name}: ${f.properties.mph} mph`).join("\n") + (stale ? `\nNYC DOT reading from ${ago(speeds.asOf)}` : ""),
-      at: worst[0].geometry.coordinates[0],
+      detail: worst.slice(0, 4).map((r: any) => `${r.name}: ${r.mph} mph`).join("\n") + (stale ? `\nNYC DOT reading from ${ago(speeds.asOf)}` : ""),
+      at: worst[0].at,
     });
   }
   for (const f of incidents?.features ?? []) {
@@ -149,7 +141,7 @@ async function collect(): Promise<{ items: Item[]; conditions: Conditions; faile
   }
 
   items.sort((a, b) => b.sev - a.sev || (b.since ?? 0) - (a.since ?? 0));
-  return { items, conditions: weather?.conditions ?? [], failed, updated: alerts?.updated };
+  return { items, conditions: weather?.conditions ?? [], failed, updated: d?.updated };
 }
 
 // "[N][Q] trains are delayed" -> bullets in place of the bracketed route names
@@ -277,7 +269,7 @@ export function Delays({ onPick }: { onPick: (at: [number, number]) => void }) {
               </ul>
             </details>
           )}
-          {state.failed.length > 0 && <p className="muted small">Not answering: {state.failed.join(", ")}</p>}
+          {state.failed.length > 0 && <p className="muted small">Not responding right now: {state.failed.join(", ")}. Showing everything else.</p>}
         </>
       )}
     </section>

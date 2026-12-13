@@ -164,7 +164,7 @@ export const subwayLayer: MapLayer = {
   async enable(map, setStatus) {
     net ||= await (await fetch("/data/subway-net.json")).json();
     await refresh();
-    const report = () => setStatus(trains.length ? `${trainFeatures().features.length} trains running` : "Feed unavailable");
+    const report = () => setStatus(trains.length ? `${trainFeatures().features.length} trains running` : "Source not responding · retrying");
     report();
 
     map.addSource("subway-lines", { type: "geojson", data: "/data/subway-lines.geojson" });

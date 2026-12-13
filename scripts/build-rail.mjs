@@ -1,6 +1,6 @@
 // Builds LIRR and Metro-North map data from the MTA's GTFS timetables.
 // Usage: node scripts/build-rail.mjs lirr=<gtfs-dir> mnr=<gtfs-dir>
-// Outputs web/public/data/rail-lines.geojson and rail-net.json.
+// Outputs web/public/data/rail-lines.geojson, rail-net.json and rail-routes.json (names and colours only, for the Delays panel).
 import fs from "node:fs";
 import path from "node:path";
 import { eachRow, r5 } from "./lib/gtfs.mjs";
@@ -84,5 +84,6 @@ for (const [sys, dir] of [["L", args.lirr], ["M", args.mnr]]) {
 
 fs.writeFileSync(path.join(out, "rail-lines.geojson"), JSON.stringify({ type: "FeatureCollection", features: lines }));
 fs.writeFileSync(path.join(out, "rail-net.json"), JSON.stringify({ stations, routes, segments }));
+fs.writeFileSync(path.join(out, "rail-routes.json"), JSON.stringify(routes));
 console.log(`stations ${Object.keys(stations).length}, routes ${Object.keys(routes).length}, segments ${Object.keys(segments).length}, line pieces ${lines.length}`);
 console.log(Object.entries(routes).map(([k, r]) => `${k} ${r.name} ${r.color}`).join("\n"));

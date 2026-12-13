@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { memo } from "./cache";
 import type { Env } from "./index";
 
 const edge = () => (caches as unknown as { default: Cache }).default;
@@ -8,13 +9,6 @@ async function getCached<T>(key: string): Promise<T | null> {
 }
 function putCached(ctx: ExecutionContext, key: string, value: unknown, ttl: number) {
   ctx.waitUntil(edge().put(`https://cache.internal/${key}`, new Response(JSON.stringify(value), { headers: { "Cache-Control": `public, max-age=${ttl}` } })));
-}
-async function memo<T>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>): Promise<T> {
-  const hit = await getCached<T>(key);
-  if (hit) return hit;
-  const v = await build();
-  putCached(ctx, key, v, ttl);
-  return v;
 }
 const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
 

@@ -71,6 +71,22 @@ See [KEYS.md](KEYS.md) for the checklist.
 | `PELYR_KEY` | Ships | https://pelyr.com/free-ais/ |
 | `NJT_USERNAME` / `NJT_PASSWORD` | NJ Transit (Phase 6) | https://developer.njtransit.com |
 
+## Data terms for a public site (checked 13 Dec 2026; not legal advice)
+
+The site is non-commercial: no ads, no sponsorship. Every feed is fetched by the Worker and served from it, never straight from an agency's server, which is the model the MTA and NJ TRANSIT terms ask for. The footer carries the credits and the "may not be real time" notice both require.
+
+| Source | Public display | What we must do |
+|---|---|---|
+| MTA feeds | Allowed from our own server | Credit MTA; say data may not be real time; don't imply endorsement or use MTA logos. Terms mention an app licence "when needed": ask MTA if it ever goes beyond a free showcase. |
+| NJ TRANSIT (RailData, BusData, RSS) | Allowed from our own server | Same as MTA, plus a cap of 100,000 calls a day (caching keeps us far below). |
+| Pelyr ships (free plan) | A map of positions is allowed | Non-commercial only. Show "AIS data from Pelyr (pelyr.com), Pelyr Data Licence 2.0", say it may be incomplete, delayed or inaccurate and is not for navigation. Its licence forbids re-serving raw API data, so `/api/sky/ships` must stay a trimmed map feed, never a general relay. 2 requests/min: one shared fetch a minute. |
+| adsb.lol aircraft | Open data (ODbL) | Credit adsb.lol. Its API repository was archived in Nov 2026 and may later need a key; the layer degrades if it stops. |
+| Citi Bike (Lyft) | Broad licence for any lawful use | Don't use the Citi Bike logo. |
+| NYC Open Data, NWS, FAA | Public | Credit. |
+| 511NJ RSS, RidePATH, PATH alerts | Public pages, no published API terms | Credit; endpoints are unofficial and may change. |
+| 511NY | Data access agreement to read on approval | Check its disclaimer wording when the key arrives. |
+| TomTom flow tiles | Free plan is too small for a public site | Layer is hidden when `TOMTOM_KEY` isn't set: leave it unset in production. |
+
 ## Roadmap
 
 - [x] Phase 0: map, layer panel, caching proxy

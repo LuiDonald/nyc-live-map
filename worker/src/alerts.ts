@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { memo } from "./cache";
 import type { Env } from "./index";
 
 // Service alerts from every transit agency in the region, in one shape:
@@ -19,15 +20,6 @@ export type Alert = {
   link?: string;
 };
 
-const edge = () => (caches as unknown as { default: Cache }).default;
-async function memo<T>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>): Promise<T> {
-  const k = `https://cache.internal/${key}`;
-  const hit = await edge().match(k);
-  if (hit) return hit.json();
-  const value = await build();
-  ctx.waitUntil(edge().put(k, new Response(JSON.stringify(value), { headers: { "Cache-Control": `public, max-age=${ttl}` } })));
-  return value;
-}
 
 const UA = { "User-Agent": "nyc-live-map (personal, non-commercial)" };
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);

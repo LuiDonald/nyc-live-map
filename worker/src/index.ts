@@ -10,6 +10,7 @@ import { pathTrains } from "./path";
 import { njbus } from "./njbus";
 import { rail } from "./rail";
 import { alerts } from "./alerts";
+import { mountDelays } from "./delays";
 
 export type Env = {
   MTA_BUSTIME_KEY?: string;
@@ -50,5 +51,6 @@ app.route("/path", pathTrains);
 app.route("/njbus", njbus);
 app.route("/rail", rail);
 app.route("/alerts", alerts);
+mountDelays(app);
 
 export default app;

@@ -112,8 +112,8 @@ const shipsBase = polledLayer({
   ],
   clickLayer: "ships",
   popup: (p) =>
-    `<div class="pop"><h3>⚓ ${esc(p.name || `MMSI ${p.mmsi}`)}</h3>${p.kind ? `<p>${esc(p.kind)}${p.len && p.len !== "null" ? ` · ${esc(p.len)} m` : ""}</p>` : ""}<p><b>${esc(Number(p.sog).toFixed(1))} kn</b> · course ${esc(p.cog)}°${p.dest ? ` · to ${esc(p.dest)}` : ""}</p><p class="muted">MMSI ${esc(p.mmsi)}${p.age != null && p.age !== "null" ? ` · ${Math.max(1, Math.round(Number(p.age) / 60))} min ago` : ""} · ${esc(p.src || "AIS")}</p></div>`,
-  status: (j) => `${j.features.length} vessels`,
+    `<div class="pop"><h3>⚓ ${esc(p.name || `MMSI ${p.mmsi}`)}</h3>${p.kind ? `<p>${esc(p.kind)}${p.len && p.len !== "null" ? ` · ${esc(p.len)} m` : ""}</p>` : ""}<p><b>${esc(Number(p.sog).toFixed(1))} kn</b> · course ${esc(p.cog)}°${p.dest ? ` · to ${esc(p.dest)}` : ""}</p><p class="muted">MMSI ${esc(p.mmsi)}${p.age != null && p.age !== "null" ? ` · ${Math.max(1, Math.round(Number(p.age) / 60))} min ago` : ""} · ${esc(p.src || "AIS")}</p><p class="muted">AIS data from Pelyr (pelyr.com), Pelyr Data Licence 2.0. May be incomplete, delayed or inaccurate; not for navigation.</p></div>`,
+  status: (j) => `${j.features.length} vessels · AIS data from Pelyr (pelyr.com), Pelyr Data Licence 2.0 · not for navigation`,
 });
 
 export const shipsLayer: MapLayer = {

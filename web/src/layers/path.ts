@@ -121,7 +121,7 @@ export const pathLayer: MapLayer = {
       on(map, "mouseenter", l, () => (map.getCanvas().style.cursor = "pointer"));
       on(map, "mouseleave", l, () => (map.getCanvas().style.cursor = ""));
     }
-    const report = () => setStatus(fetchedAt ? `${trainFeatures().features.length} trains between stations` : "Feed unavailable");
+    const report = () => setStatus(fetchedAt ? `${trainFeatures().features.length} trains between stations` : "Source not responding · retrying");
     report();
     timers.push(window.setInterval(() => refresh().then(report), 15000));
     timers.push(window.setInterval(() => (map.getSource("path-trains") as maplibregl.GeoJSONSource | undefined)?.setData(trainFeatures()), 500));

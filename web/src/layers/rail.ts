@@ -171,7 +171,7 @@ export const railLayer: MapLayer = {
     const report = () => {
       const f = trainFeatures().features;
       const n = (s: string) => f.filter((x) => x.properties!.sys === s).length;
-      setStatus(trains.length ? `${n("L")} LIRR · ${n("M")} Metro-North trains` : "Feed unavailable");
+      setStatus(trains.length ? `${n("L")} LIRR · ${n("M")} Metro-North trains` : "Source not responding · retrying");
     };
     report();
     timers.push(window.setInterval(() => refresh().then(report), 15000));

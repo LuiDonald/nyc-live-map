@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { REGION } from "./region";
-import { LAYERS, type LayerDef } from "./layers";
+import { LAYERS, hasAccess, type Keys, type LayerDef } from "./layers";
 import { Delays } from "./Delays";
 import { Commute } from "./Commute";
 import { njtRailLayer } from "./layers/njt";
@@ -43,7 +43,7 @@ const IMPL: Record<string, MapLayer> = {
 };
 const DEFAULT_ON = ["subway"];
 
-type Health = { ok: boolean; time: string } | null;
+type Health = { ok: boolean; time: string; keys?: Keys } | null;
 
 export default function App() {
   const mapDiv = useRef<HTMLDivElement>(null);
@@ -147,17 +147,19 @@ export default function App() {
         {groups.map((g) => (
           <section key={g}>
             <h2>{g}</h2>
-            {LAYERS.filter((l) => l.group === g).map((l: LayerDef) => (
+            {LAYERS.filter((l) => l.group === g && (hasAccess(l.needs, health?.keys) || !l.optional)).map((l: LayerDef) => {
+              const usable = l.ready && hasAccess(l.needs, health?.keys);
+              return (
               <div key={l.id} className="row">
-                <label className={l.ready ? "" : "soon"}>
+                <label className={usable ? "" : "soon"} title={usable ? undefined : "This data source isn't connected on this site yet"}>
                   <input
                     type="checkbox"
-                    disabled={!l.ready || !loaded}
+                    disabled={!usable || !loaded}
                     checked={!!enabled[l.id]}
                     onChange={(e) => toggle(l.id, e.target.checked)}
                   />
                   {l.label}
-                  {!l.ready && <span className="tag">Phase {l.phase}</span>}
+                  {!l.ready ? <span className="tag">Phase {l.phase}</span> : !usable && <span className="tag">Coming soon</span>}
                 </label>
                 {enabled[l.id] && status[l.id] && <div className="layer-status">{status[l.id]}</div>}
                 {enabled[l.id] && l.legend && (
@@ -171,13 +173,21 @@ export default function App() {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </section>
         ))}
         <footer className="credits">
-          Data: MTA, NYC DOT, NYC Open Data, 511NY, FAA, National Weather Service, Citi Bike (Lyft), adsb.lol (ODbL),
-          Pelyr OPEN-AIS, NJ Transit, Port Authority, 511NJ. Map © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Train positions are
-          estimated from arrival times.
+          <p>
+            Data obtained from MTA, NJ TRANSIT, Port Authority of NY &amp; NJ, NYC DOT, NYC Open Data, 511NY, 511NJ, FAA, National Weather
+            Service, Citi Bike (Lyft), adsb.lol (ODbL) and, for ships, Pelyr (pelyr.com, Pelyr Data Licence 2.0). Map © OpenFreeMap,
+            OpenMapTiles, OpenStreetMap contributors.
+          </p>
+          <p>
+            An independent project, not affiliated with or endorsed by any of these agencies. Information may not be real time and may be
+            incomplete or inaccurate: check with the operator before you travel. Train positions between stations are estimated. Ship
+            positions are not for navigation.
+          </p>
         </footer>
         </div>
       </aside>
