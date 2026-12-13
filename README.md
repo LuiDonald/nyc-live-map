@@ -50,6 +50,8 @@ NJ Transit bus routes and stops come from the NJT bus timetable (`curl -L -o /tm
 
 Bridge and tunnel times: no open feed publishes Port Authority crossing times (GWB, Lincoln, Holland), so the crossings layer uses NYC DOT's sensors on 10 crossings and their approaches. Holland Tunnel, Goethals, Bayonne and Outerbridge have no sensors in that feed.
 
+Station popups group arrivals by the direction printed on each platform's signs (MTA Subway Stations dataset on data.ny.gov, fetched by the build script): "Manhattan" and "Canarsie" on the L, "Queens" and "Hudson Yards" on the 7, "Uptown" and "Downtown" on north–south lines. The MTA's "Inbound" becomes "Manhattan", "Outbound" becomes the terminal most trains that way run to, and "Last Stop" directions are hidden.
+
 Live train positions are estimated: MTA publishes arrival times, not GPS, so each train is placed along the track between its last and next stop by time. Buses use real GPS from Bus Time.
 
 Road speeds come from NYC DOT's Traffic Speeds dataset on NYC Open Data. It sometimes lags by hours; the panel shows how old the reading is. The feed's coordinates contain typos and truncated numbers, which the Worker filters out.

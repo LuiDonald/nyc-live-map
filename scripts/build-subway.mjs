@@ -136,8 +136,33 @@ const stationFeatures = stations.map((s) => ({ type: "Feature",
   properties: { id: s.stop_id, name: s.stop_name, routes: [...(stationRoutes[s.stop_id] || [])].sort().join(" ") },
   geometry: { type: "Point", coordinates: [r5(+s.stop_lon), r5(+s.stop_lat)] } }));
 
+// Direction labels shown on platform signs (MTA Subway Stations, data.ny.gov 39hk-dx4f),
+// keyed by parent stop: [north label, south label]. "Inbound" (toward Manhattan) becomes
+// "Manhattan"; "Outbound" becomes the terminal most trips that way end at; "Last Stop" becomes "".
+const tripStops = {};
+await eachRow("stop_times.txt", (st) => { (tripStops[st.trip_id] ||= []).push([+st.stop_sequence, st.stop_id]); });
+const terminals = {}; // `${parent}${dir}` -> { terminalName: count }
+for (const list of Object.values(tripStops)) {
+  list.sort((a, b) => a[0] - b[0]);
+  const last = stops[list[list.length - 1][1]];
+  if (!last) continue;
+  const tname = stops[last.parent]?.name ?? last.name;
+  for (const [, id] of list.slice(0, -1)) {
+    const d = id.slice(-1); if (d !== "N" && d !== "S") continue;
+    const k = stops[id].parent + d;
+    (terminals[k] ||= {})[tname] = (terminals[k][tname] || 0) + 1;
+  }
+}
+const topTerminal = (k) => Object.entries(terminals[k] ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+const labels = {};
+const rows = await (await fetch("https://data.ny.gov/resource/39hk-dx4f.json?$limit=1000")).json();
+for (const r of rows) {
+  const fix = (label, d) => /^last stop$/i.test(label) ? "" : /^inbound$/i.test(label) ? "Manhattan" : /^outbound$/i.test(label) ? (topTerminal(r.gtfs_stop_id + d) || label) : label;
+  labels[r.gtfs_stop_id] = [fix(r.north_direction_label ?? "", "N"), fix(r.south_direction_label ?? "", "S")];
+}
+
 const net = {
-  routes,
+  routes, labels,
   stops: Object.fromEntries(Object.entries(stops).filter(([id]) => /[NS]$/.test(id)).map(([id, s]) => [id, [r5(s.lon), r5(s.lat), s.name, s.parent]])),
   prev, segments,
 };

@@ -6,6 +6,7 @@ type Net = {
   stops: Record<string, [number, number, string, string]>; // lon, lat, name, parent
   prev: Record<string, [string, number]>; // `${route}|${stop}` -> [prevStop, secs]
   segments: Record<string, [number, number][]>;
+  labels: Record<string, [string, string]>; // parent stop -> [north, south] platform-sign labels ("" = trains end here)
 };
 type Train = { id: string; r: string; st: string | null; at: string | null; up: [string, number][] };
 
@@ -68,6 +69,18 @@ function position(t: Train, ts: number): [number, number] | null {
   return along(seg, f);
 }
 
+// Platform-sign direction for a directional stop id ("L08N" -> "Manhattan").
+function dirLabel(stopId: string) {
+  const d = stopId.slice(-1), parent = net!.stops[stopId]?.[3] ?? stopId.slice(0, -1);
+  const l = net!.labels?.[parent]?.[d === "N" ? 0 : 1];
+  return l || (d === "N" ? "Northbound" : "Southbound");
+}
+let stationNames: Set<string> | null = null;
+// A label that is just a terminal's name (from the signs' "Outbound") adds nothing next to
+// the train's own destination, and is wrong for short-turning trains, so trains skip it.
+const isStationName = (label: string) => (stationNames ||= new Set(Object.values(net!.stops).map((s) => s[2]))).has(label);
+const headingText = (label: string) => (/bound$|^(Uptown|Downtown)$/.test(label) ? label : `Toward ${label}`);
+
 function destination(t: Train) {
   return net!.stops[t.up[t.up.length - 1][0]]?.[2] ?? "";
 }
@@ -120,23 +133,25 @@ function complexOf(stationId: string, name: string): Set<string> {
 function stationHtml(stationId: string, name: string) {
   const ts = now();
   const complex = complexOf(stationId, name);
-  const rows: { dir: string; route: string; dest: string; at: number }[] = [];
+  const rows: { group: string; route: string; dest: string; at: number }[] = [];
   for (const t of trains) {
+    const last = net!.stops[t.up[t.up.length - 1]?.[0]]?.[3];
+    if (complex.has(last)) continue; // terminating here: not a departure
     for (const [stop, at] of t.up) {
       if (at < ts - 30) continue;
       if (!complex.has(net!.stops[stop]?.[3])) continue;
-      rows.push({ dir: stop.slice(-1), route: t.r, dest: destination(t), at });
+      rows.push({ group: dirLabel(stop), route: t.r, dest: destination(t), at });
       break;
     }
   }
-  const col = (dir: string, label: string) => {
-    const r = rows.filter((x) => x.dir === dir).sort((a, b) => a.at - b.at).slice(0, 8);
-    if (!r.length) return "";
-    return `<div class="arr-col"><h4>${label}</h4>${r
-      .map((x) => `<div class="arr">${badge(x.route)}<span class="dest">${esc(x.dest)}</span><span class="min">${fmtMin(x.at)}</span></div>`)
-      .join("")}</div>`;
-  };
-  const body = col("N", "Uptown / Northbound") + col("S", "Downtown / Southbound");
+  rows.sort((a, b) => a.at - b.at);
+  // One list per platform direction, as signed at this station (merged where signs agree)
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) (groups.get(r.group) ?? groups.set(r.group, []).get(r.group)!).push(r);
+  const per = groups.size > 2 ? 4 : 8;
+  const body = [...groups.entries()].map(([label, r]) => `<div class="arr-col"><h4>${esc(label)}</h4>${r.slice(0, per)
+    .map((x) => `<div class="arr">${badge(x.route)}<span class="dest">${esc(x.dest)}</span><span class="min">${fmtMin(x.at)}</span></div>`)
+    .join("")}</div>`).join("");
   return `<div class="pop"><h3>${esc(name)}</h3>${body || '<p class="muted">No trains reported right now.</p>'}</div>`;
 }
 
@@ -177,12 +192,14 @@ export const subwayLayer: MapLayer = {
       popup = new maplibregl.Popup({ maxWidth: "320px" }).setLngLat(e.lngLat).setHTML(stationHtml(p.id, p.name)).addTo(map);
     });
     on(map, "click", "subway-trains", (e) => {
+      if (map.queryRenderedFeatures(e.point, { layers: ["subway-stations"] }).length) return; // station popup wins
       const id = e.features?.[0]?.properties?.id as string;
       const t = trains.find((x) => x.id === id); if (!t) return;
       const next = t.up.find(([, at]) => at >= now() - 30);
       popup?.remove();
       popup = new maplibregl.Popup({ maxWidth: "280px" }).setLngLat(e.lngLat).setHTML(
         `<div class="pop"><h3>${badge(t.r)} to ${esc(destination(t))}</h3>` +
+        (next && !isStationName(dirLabel(next[0])) ? `<p>${esc(headingText(dirLabel(next[0])))}</p>` : "") +
         (next ? `<p>Next stop <b>${esc(net!.stops[next[0]]?.[2] ?? next[0])}</b> in ${fmtMin(next[1])}</p>` : "") +
         `<p class="muted">Position estimated from MTA arrival times.</p></div>`).addTo(map);
     });
