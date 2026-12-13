@@ -1,21 +1,19 @@
 import { Hono } from "hono";
 import type { Env } from "./index";
+import { memo } from "./cache";
 
 // MTA Bus Time SIRI VehicleMonitoring: real GPS positions for the whole fleet.
 // One upstream call per TTL; every viewer is served a bbox-filtered slice.
 const TTL = 30;
 const UPSTREAM = "https://bustime.mta.info/api/siri/vehicle-monitoring.json";
-const CACHE_KEY = "https://cache.internal/bus-fleet";
 
 export type Bus = { id: string; line: string; dest: string; lon: number; lat: number; brg: number };
 
 const first = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
 
-async function fleet(env: Env, ctx: ExecutionContext): Promise<Bus[]> {
-  const cache = (caches as unknown as { default: Cache }).default;
-  const hit = await cache.match(CACHE_KEY);
-  if (hit) return hit.json();
+const fleet = (env: Env, ctx: ExecutionContext) => memo(ctx, "bus-fleet", TTL, () => fetchFleet(env));
 
+async function fetchFleet(env: Env): Promise<Bus[]> {
   const res = await fetch(`${UPSTREAM}?key=${encodeURIComponent(env.MTA_BUSTIME_KEY!)}&VehicleMonitoringDetailLevel=minimum`);
   if (!res.ok) throw new Error(`Bus Time ${res.status}`);
   const j = (await res.json()) as any;
@@ -34,7 +32,6 @@ async function fleet(env: Env, ctx: ExecutionContext): Promise<Bus[]> {
       brg: Math.round(m.Bearing ?? 0),
     });
   }
-  ctx.waitUntil(cache.put(CACHE_KEY, new Response(JSON.stringify(buses), { headers: { "Cache-Control": `public, max-age=${TTL}` } })));
   return buses;
 }
 

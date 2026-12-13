@@ -14,7 +14,8 @@
     "data:ferry": "node scripts/build-ferry.mjs",
     "data:path": "node scripts/build-path.mjs",
     "data:njbus": "node scripts/build-njbus.mjs",
-    "data:rail": "node scripts/build-rail.mjs"
+    "data:rail": "node scripts/build-rail.mjs",
+    "deploy": "npm run build && npm run deploy -w worker"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

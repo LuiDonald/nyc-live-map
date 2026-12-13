@@ -1,4 +1,16 @@
-name = "nyc-live-map-api"
+# One Worker serves the whole site: the built map (web/dist) as static assets,
+# and the data proxy under /api. Run `npm run deploy` from the repo root.
+name = "nyc-live-map"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "../web/dist"
+not_found_handling = "single-page-application"
+# /api/* always reaches the Worker; everything else is a static file (free and uncounted)
+run_worker_first = ["/api/*"]
+
+# Request logs and CPU time in the dashboard (Workers & Pages > nyc-live-map > Logs)
+[observability]
+enabled = true

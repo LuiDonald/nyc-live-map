@@ -11,6 +11,7 @@ import { njbus } from "./njbus";
 import { rail } from "./rail";
 import { alerts } from "./alerts";
 import { mountDelays } from "./delays";
+import { responseCache } from "./cache";
 
 export type Env = {
   MTA_BUSTIME_KEY?: string;
@@ -23,6 +24,9 @@ export type Env = {
 };
 
 const app = new Hono<{ Bindings: Env }>().basePath("/api");
+
+// Every GET answer is kept in memory for its max-age (see cache.ts)
+app.use("*", responseCache);
 
 app.get("/health", (c) =>
   c.json({
