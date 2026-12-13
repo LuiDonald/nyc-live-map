@@ -98,3 +98,26 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(-
 .njb-chip { display: inline-block; background: #f0883e; color: #0b0f14; font-weight: 700; font-size: 10px; border-radius: 3px; padding: 1px 4px; line-height: 1.3; }
 .late { color: #ff7b72; font-size: 11px; white-space: nowrap; }
 .maplibregl-popup-content .pop { max-height: min(60vh, 420px); overflow-y: auto; }
+
+/* Delays panel */
+.delays .d-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 8px; }
+.delays .d-tabs button { background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 2px 8px; font-size: 11px; cursor: pointer; }
+.delays .d-tabs button.on { color: var(--text); border-color: #58a6ff; background: rgba(88,166,255,.12); }
+.delays .d-tabs button span { margin-left: 4px; color: #f0883e; font-weight: 600; }
+.delays li b { font-weight: 500; font-size: 12px; line-height: 1.35; }
+.delays .d-head { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); }
+.delays .d-sys { font-weight: 600; color: var(--text); margin-right: 2px; }
+.delays .d-type { text-transform: uppercase; letter-spacing: .05em; margin-left: 2px; }
+.delays .d-when { margin-left: auto; }
+.delays .d-more { color: var(--muted); }
+.delays .d-detail { white-space: pre-line; margin-top: 3px; }
+.delays li a { font-size: 11px; color: #58a6ff; }
+.delays li.quiet { border-left-color: var(--line); opacity: .75; }
+.delays .d-quiet { margin-top: 6px; }
+.delays .d-all { margin-top: 6px; width: 100%; background: none; border: 1px dashed var(--line); color: var(--muted); border-radius: 6px; padding: 3px; font-size: 11px; cursor: pointer; }
+.delays .d-planned { margin-top: 8px; font-size: 12px; }
+.delays .d-planned summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+.delays .d-planned ul { margin-top: 6px; max-height: 260px; overflow-y: auto; }
+.bullet { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 4px; border-radius: 3px; font-size: 9px; font-weight: 700; font-style: normal; color: #fff; line-height: 1; vertical-align: 1px; }
+.bullet.round { border-radius: 50%; padding: 0; width: 14px; }
+.delays li b.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

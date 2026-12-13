@@ -78,8 +78,9 @@ See [KEYS.md](KEYS.md) for the checklist.
 - [x] Phase 2: road speeds, cameras, incidents (incidents need `NY511_KEY`)
 - [x] Phase 3: aircraft, ships, airport delays (ships need `AISSTREAM_KEY`)
 - [x] Phase 4: weather, Citi Bike, "Right now" list, legends, phone layout, credits
+- [x] Delays panel: live service alerts from MTA (subway, buses, LIRR, Metro-North), NJ Transit (rail, bus, light rail) and PATH via `/api/alerts`, LIRR trains running 5+ min late, road incidents, airport delays and weather warnings, worst first, filterable by mode; planned work in effect sits in a fold below. Sources need no key: MTA `camsys/all-alerts.json`, NJ Transit advisory RSS (`advisoryAlert` 0 = live alert, 1 = planned), Port Authority PATH alerts (unofficial). Live NJ Transit alerts drop off once the train they mention has arrived.
 - [x] Bridges & tunnels (NYC DOT sensors on 10 crossings) and ferries (NYC Ferry live + timetable, Staten Island Ferry timetable)
 - [x] PATH trains (RidePATH arrivals, positions estimated) and NJ road events (511NJ: crashes, closures, roadworks, stadium events); optional TomTom flow tiles for speeds on every road
 - [x] NJ Transit bus routes and stops (timetable); live buses and stop departures built, awaiting NJT approval
 - [x] LIRR and Metro-North (MTA real-time feeds, GPS where reported, station departures)
-- [~] Phase 6: Edison ⇄ Penn commute panel (weather + subway at Penn work now; NJ Transit times and the NJ Transit train layer need `NJT_USERNAME`/`NJT_PASSWORD`). NJ Transit buses: not started; they use a separate API host (pcsdata.njtransit.com) to explore once the login works.
+- [~] Phase 6: Edison ⇄ Penn commute panel, hidden unless switched on (weather + subway at Penn work now; NJ Transit times and the NJ Transit train layer need `NJT_USERNAME`/`NJT_PASSWORD`). NJ Transit buses: not started; they use a separate API host (pcsdata.njtransit.com) to explore once the login works.

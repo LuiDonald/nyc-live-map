@@ -3,7 +3,7 @@ import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { REGION } from "./region";
 import { LAYERS, type LayerDef } from "./layers";
-import { Attention } from "./Attention";
+import { Delays } from "./Delays";
 import { Commute } from "./Commute";
 import { njtRailLayer } from "./layers/njt";
 import { ferryLayer } from "./layers/ferry";
@@ -54,8 +54,8 @@ export default function App() {
   const [status, setStatusMap] = useState<Record<string, string | null>>({});
   const [health, setHealth] = useState<Health>(null);
   const [collapsed, setCollapsed] = useState(() => window.innerWidth < 600);
-  const [showCommute, setShowCommute] = useState(() => localStorage.getItem("commute") !== "off");
-  useEffect(() => localStorage.setItem("commute", showCommute ? "on" : "off"), [showCommute]);
+  const [showCommute, setShowCommute] = useState(() => localStorage.getItem("showCommute") === "on"); // off unless asked for
+  useEffect(() => localStorage.setItem("showCommute", showCommute ? "on" : "off"), [showCommute]);
 
   useEffect(() => {
     const [z, lat, lon] = location.hash.slice(1).split("/").map(Number);
@@ -139,9 +139,9 @@ export default function App() {
           </p>
         </header>
         <div className="panel-body">
-        <Attention onPick={(at) => mapRef.current?.flyTo({ center: at, zoom: 12.5 })} />
+        <Delays onPick={(at) => mapRef.current?.flyTo({ center: at, zoom: 12.5 })} />
         <button className="commute-toggle" onClick={() => setShowCommute((v) => !v)}>
-          {showCommute ? "Hide" : "Show"} my commute
+          {showCommute ? "Hide" : "Show"} Edison ⇄ Penn times
         </button>
         {showCommute && <Commute />}
         {groups.map((g) => (

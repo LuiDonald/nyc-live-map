@@ -9,6 +9,7 @@ import { ferry } from "./ferry";
 import { pathTrains } from "./path";
 import { njbus } from "./njbus";
 import { rail } from "./rail";
+import { alerts } from "./alerts";
 
 export type Env = {
   MTA_BUSTIME_KEY?: string;
@@ -48,5 +49,6 @@ app.route("/ferry", ferry);
 app.route("/path", pathTrains);
 app.route("/njbus", njbus);
 app.route("/rail", rail);
+app.route("/alerts", alerts);
 
 export default app;
