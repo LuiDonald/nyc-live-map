@@ -1,36 +1,16 @@
 import type * as maplibregl from "maplibre-gl";
 import { polledLayer, esc } from "./polled";
 import type { MapLayer } from "./types";
+import { shapeIcon, quad } from "./icon";
 
-// Plane silhouette drawn once as an SDF icon, so it can be tinted by altitude.
-function planeIcon(size = 48) {
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const g = c.getContext("2d")!;
-  const s = size / 48;
-  g.scale(s, s);
-  g.fillStyle = "#fff";
-  g.beginPath();
-  // nose up; fuselage, wings, tail
-  g.moveTo(24, 3); g.lineTo(27, 10); g.lineTo(27, 19); g.lineTo(44, 28); g.lineTo(44, 32); g.lineTo(27, 27);
-  g.lineTo(27, 37); g.lineTo(33, 42); g.lineTo(33, 45); g.lineTo(24, 42); g.lineTo(15, 45); g.lineTo(15, 42);
-  g.lineTo(21, 37); g.lineTo(21, 27); g.lineTo(4, 32); g.lineTo(4, 28); g.lineTo(21, 19); g.lineTo(21, 10);
-  g.closePath(); g.fill();
-  return g.getImageData(0, 0, size, size);
-}
+// Plane silhouette (nose up: fuselage, wings, tail) as an SDF icon, so it can be tinted by altitude.
+const planeIcon = () => shapeIcon([
+  [24, 3], [27, 10], [27, 19], [44, 28], [44, 32], [27, 27], [27, 37], [33, 42], [33, 45], [24, 42], [15, 45], [15, 42],
+  [21, 37], [21, 27], [4, 32], [4, 28], [21, 19], [21, 10],
+], 48, 48);
 
 // Hull shape pointing up, also SDF
-function shipIcon(size = 32) {
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const g = c.getContext("2d")!;
-  g.scale(size / 32, size / 32);
-  g.fillStyle = "#fff";
-  g.beginPath();
-  g.moveTo(16, 2); g.quadraticCurveTo(25, 12, 23, 29); g.lineTo(9, 29); g.quadraticCurveTo(7, 12, 16, 2);
-  g.closePath(); g.fill();
-  return g.getImageData(0, 0, size, size);
-}
+const shipIcon = () => shapeIcon([[16, 2], ...quad([16, 2], [25, 12], [23, 29]), [9, 29], ...quad([9, 29], [7, 12], [16, 2]).slice(0, -1)], 32, 32);
 
 const ALT_COLOR = [
   "case", ["get", "ground"], "#8b98a5",

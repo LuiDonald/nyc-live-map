@@ -2,6 +2,7 @@ import * as maplibregl from "maplibre-gl";
 import type { FeatureCollection, Feature } from "geojson";
 import type { MapLayer } from "./types";
 import { esc } from "./polled";
+import { shapeIcon } from "./icon";
 
 type Service = { days: number[]; start: string; end: string; add: string[]; remove: string[] };
 type Trip = [route: string, service: string, headsign: string, stops: [string, number][], id: string];
@@ -154,12 +155,7 @@ function on(map: maplibregl.Map, type: string, layer: string, fn: (e: maplibregl
 }
 
 // Boat silhouette pointing up (SDF so it takes the route colour)
-function boatIcon(size = 32) {
-  const c = document.createElement("canvas"); c.width = c.height = size;
-  const g = c.getContext("2d")!; g.scale(size / 32, size / 32); g.fillStyle = "#fff";
-  g.beginPath(); g.moveTo(16, 3); g.lineTo(24, 12); g.lineTo(24, 29); g.lineTo(8, 29); g.lineTo(8, 12); g.closePath(); g.fill();
-  return g.getImageData(0, 0, size, size);
-}
+const boatIcon = () => shapeIcon([[16, 3], [24, 12], [24, 29], [8, 29], [8, 12]], 32, 32);
 
 export const ferryLayer: MapLayer = {
   async enable(map, setStatus) {
