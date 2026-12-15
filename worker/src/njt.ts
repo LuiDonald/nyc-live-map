@@ -1,13 +1,13 @@
 import { Hono } from "hono";
 import { memo as sharedMemo } from "./cache";
+import { sharedToken } from "./njtoken";
 import type { Env } from "./index";
 
 // NJ Transit RailData API. Every method is a multipart POST to
 // https://raildata.njtransit.com/api/TrainData/<method>. Sign in once with
-// getToken (username/password) and reuse the token: NJ Transit limits how
-// often tokens can be requested, so it is cached for 20 hours.
-// Endpoint and field names follow the open-source jtarrio/raildata client;
-// they are untested here until NJT_USERNAME / NJT_PASSWORD are set.
+// getToken (username/password) and reuse the token: NJ Transit allows only about
+// 5 new tokens a day, so it is shared through KV for 20 hours (see njtoken.ts).
+// Endpoint and field names follow the open-source jtarrio/raildata client.
 // "Missing user account" means NJ Transit hasn't approved the API request for this login yet.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const njtError = (c: any, e: unknown) =>
@@ -16,8 +16,6 @@ const njtError = (c: any, e: unknown) =>
     : c.json({ error: "upstream", message: String(e) }, 502);
 
 const BASE = "https://raildata.njtransit.com/api/TrainData";
-const edge = () => (caches as unknown as { default: Cache }).default;
-const ck = (k: string) => `https://cache.internal/njt/${k}`;
 
 async function post(method: string, fields: Record<string, string>) {
   const body = new FormData();
@@ -30,24 +28,22 @@ async function post(method: string, fields: Record<string, string>) {
   return json;
 }
 
-async function token(env: Env, ctx: ExecutionContext, fresh = false): Promise<string> {
-  if (!fresh) {
-    const hit = await edge().match(ck("token"));
-    if (hit) return (await hit.json() as { t: string }).t;
-  }
-  const r = await post("getToken", { username: env.NJT_USERNAME!, password: env.NJT_PASSWORD! });
-  if (!r?.UserToken) throw new Error("NJT sign-in failed (check NJT_USERNAME / NJT_PASSWORD)");
-  ctx.waitUntil(edge().put(ck("token"), new Response(JSON.stringify({ t: r.UserToken }), { headers: { "Cache-Control": "public, max-age=72000" } })));
-  return r.UserToken;
-}
+const token = (env: Env, stale?: string) =>
+  sharedToken(env, "njt", async () => {
+    const r = await post("getToken", { username: env.NJT_USERNAME!, password: env.NJT_PASSWORD! });
+    if (!r?.UserToken) throw new Error("NJT sign-in failed (check NJT_USERNAME / NJT_PASSWORD)");
+    return r.UserToken as string;
+  }, stale);
 
-// Call with the cached token; on "Invalid token" sign in again once.
-async function call(env: Env, ctx: ExecutionContext, method: string, fields: Record<string, string> = {}) {
+// Call with the shared token; on "Invalid token" get a new one once.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function call(env: Env, _ctx: ExecutionContext, method: string, fields: Record<string, string> = {}) {
+  const t = await token(env);
   try {
-    return await post(method, { token: await token(env, ctx), ...fields });
+    return await post(method, { token: t, ...fields });
   } catch (e) {
     if (!/invalid token/i.test(String(e))) throw e;
-    return post(method, { token: await token(env, ctx, true), ...fields });
+    return post(method, { token: await token(env, t), ...fields });
   }
 }
 

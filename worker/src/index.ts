@@ -21,6 +21,8 @@ export type Env = {
   NJT_PASSWORD?: string;
   TOMTOM_KEY?: string;
   PELYR_KEY?: string;
+  // Shared NJ Transit sign-in tokens (see njtoken.ts)
+  TOKENS?: KVNamespace;
 };
 
 const app = new Hono<{ Bindings: Env }>().basePath("/api");

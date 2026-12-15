@@ -14,3 +14,8 @@ run_worker_first = ["/api/*"]
 # Request logs and CPU time in the dashboard (Workers & Pages > nyc-live-map > Logs)
 [observability]
 enabled = true
+
+# Shared NJ Transit sign-in tokens (NJ Transit allows only a few new tokens a day)
+[[kv_namespaces]]
+binding = "TOKENS"
+id = "066012f14f20446486f641f58184abb8"

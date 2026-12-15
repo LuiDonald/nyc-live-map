@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { memo as sharedMemo } from "./cache";
+import { sharedToken } from "./njtoken";
 import type { Env } from "./index";
 
 // NJ Transit BusData API (BUSDV2). Multipart POSTs to
@@ -7,8 +8,6 @@ import type { Env } from "./index";
 // published spec (pcsdata.njtransit.com/swagger/BUSDV2/swagger.json). Same developer
 // login as RailData; the account must be approved for BusData.
 const BASE = "https://pcsdata.njtransit.com/api/BUSDV2";
-const edge = () => (caches as unknown as { default: Cache }).default;
-const ck = (k: string) => `https://cache.internal/njbus/${k}`;
 
 class NotApproved extends Error {}
 
@@ -23,29 +22,27 @@ async function post(method: string, fields: Record<string, string>) {
   return json;
 }
 
-async function token(env: Env, ctx: ExecutionContext, fresh = false): Promise<string> {
-  if (!fresh) {
-    const hit = await edge().match(ck("token"));
-    if (hit) return ((await hit.json()) as { t: string }).t;
-  }
-  const r = await post("authenticateUser", { username: env.NJT_USERNAME!, password: env.NJT_PASSWORD! });
-  if (String(r?.Authenticated).toLowerCase() !== "true" || !r?.UserToken) throw new NotApproved("BusData login not accepted");
-  ctx.waitUntil(edge().put(ck("token"), new Response(JSON.stringify({ t: r.UserToken }), { headers: { "Cache-Control": "public, max-age=72000" } })));
-  return r.UserToken;
-}
+const token = (env: Env, stale?: string) =>
+  sharedToken(env, "njbus", async () => {
+    const r = await post("authenticateUser", { username: env.NJT_USERNAME!, password: env.NJT_PASSWORD! });
+    if (String(r?.Authenticated).toLowerCase() !== "true" || !r?.UserToken) throw new NotApproved("BusData login not accepted");
+    return r.UserToken as string;
+  }, stale);
 
-async function call(env: Env, ctx: ExecutionContext, method: string, fields: Record<string, string>) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function call(env: Env, _ctx: ExecutionContext, method: string, fields: Record<string, string>) {
+  const t = await token(env);
   try {
-    return await post(method, { token: await token(env, ctx), ...fields });
+    return await post(method, { token: t, ...fields });
   } catch (e) {
     if (!/invalid token|token.*expired/i.test(String(e))) throw e;
-    return post(method, { token: await token(env, ctx, true), ...fields });
+    return post(method, { token: await token(env, t), ...fields });
   }
 }
 
 const memo = <T,>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>) => sharedMemo(ctx, `njbus/${key}`, ttl, build);
 
-// Two circles (radius in miles) cover Hudson/Essex/Bergen and Middlesex/Union/Somerset.
+// Two circles (radius in miles here; the API takes feet) cover Hudson/Essex/Bergen and Middlesex/Union/Somerset.
 const CENTERS: [number, number, number][] = [[40.78, -74.12, 15], [40.52, -74.38, 15]];
 type VL = { VehicleLat: string; VehicleLong: string; VehicleID: string; VehiclePassengerLoad: string; VehicleRoute: string;
   VehicleDestination: string; VehicleInternalTripNumber: string; VehicleScheduledDeparture: string; VehicleSecondsLate: string };
@@ -53,7 +50,7 @@ type VL = { VehicleLat: string; VehicleLong: string; VehicleID: string; VehicleP
 async function buses(env: Env, ctx: ExecutionContext) {
   const seen = new Map<string, VL>();
   const lists = await Promise.all(CENTERS.map(([lat, lon, radius]) =>
-    call(env, ctx, "getVehicleLocations", { lat: String(lat), lon: String(lon), radius: String(radius), mode: "BUS" }) as Promise<VL[]>));
+    call(env, ctx, "getVehicleLocations", { lat: String(lat), lon: String(lon), radius: String(Math.round(radius * 5280)), mode: "BUS" }) as Promise<VL[]>));
   for (const list of lists) for (const v of list ?? []) if (v?.VehicleID) seen.set(v.VehicleID, v);
   const features = [];
   for (const v of seen.values()) {
