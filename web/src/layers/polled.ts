@@ -53,6 +53,7 @@ export function polledLayer(o: Options): MapLayer {
           const p = e.features?.[0]?.properties; if (!p) return;
           popup?.remove();
           popup = new maplibregl.Popup({ maxWidth: "340px" }).setLngLat(e.lngLat).setHTML(html(p)).addTo(map);
+          liveImages(popup);
         };
         map.on("click", o.clickLayer, click);
         map.on("mouseenter", o.clickLayer, (onEnter = enter(map)));
@@ -73,6 +74,26 @@ export function polledLayer(o: Options): MapLayer {
       if (map.getSource(o.source)) map.removeSource(o.source);
     },
   };
+}
+
+// Images marked data-live (traffic cameras) reload every few seconds while their popup is open.
+// The next frame loads off-screen first, so the picture never blanks between frames.
+const LIVE_MS = 3000;
+function liveImages(popup: maplibregl.Popup) {
+  const imgs = [...popup.getElement().querySelectorAll<HTMLImageElement>("img[data-live]")];
+  if (!imgs.length) return;
+  const tick = () => {
+    if (document.hidden) return;
+    for (const img of imgs) {
+      const next = new Image();
+      const url = new URL(img.src);
+      url.searchParams.set("t", String(Date.now()));
+      next.onload = () => (img.src = next.src);
+      next.src = url.toString();
+    }
+  };
+  const timer = window.setInterval(tick, LIVE_MS);
+  popup.on("close", () => clearInterval(timer));
 }
 
 export const esc = (s: unknown) =>

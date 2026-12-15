@@ -37,7 +37,7 @@ export const camerasLayer = polledLayer({
   clickLayer: "cameras",
   popup: (p) => {
     const src = `https://webcams.nyctmc.org/api/cameras/${encodeURIComponent(String(p.id))}/image?t=${Date.now()}`;
-    return `<div class="pop cam"><h3>${esc(p.name)}</h3><img src="${src}" alt="Live view: ${esc(p.name)}" /><p class="muted">${esc(p.area)} · NYC DOT, refreshed every few seconds upstream</p></div>`;
+    return `<div class="pop cam"><h3>${esc(p.name)}</h3><img data-live src="${src}" alt="Live view: ${esc(p.name)}" /><p class="muted">${esc(p.area)} · NYC DOT · live, updates every few seconds</p></div>`;
   },
   status: (j) => `${j.features.length} cameras online`,
 });
