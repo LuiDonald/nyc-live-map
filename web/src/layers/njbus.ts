@@ -4,7 +4,8 @@ import { esc } from "./polled";
 
 // NJ Transit buses: routes and stops from the NJT bus timetable (no key), plus live
 // bus GPS and stop departures from NJ Transit's BusData API (needs the NJT login).
-const COLOR = "#f0883e";
+// Green, so buses stand apart from the orange NJ Transit trains
+const COLOR = "#56d364";
 let timer = 0;
 let popup: maplibregl.Popup | null = null;
 let liveState: "ok" | "no_key" | "not_approved" | "error" = "error";

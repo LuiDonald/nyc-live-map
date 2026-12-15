@@ -14,6 +14,7 @@
     "data:ferry": "node scripts/build-ferry.mjs",
     "data:path": "node scripts/build-path.mjs",
     "data:njbus": "node scripts/build-njbus.mjs",
+    "data:njrail": "node scripts/build-njrail.mjs",
     "data:rail": "node scripts/build-rail.mjs",
     "deploy": "npm run build && npm run deploy -w worker"
   },
