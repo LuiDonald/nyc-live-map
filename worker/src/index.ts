@@ -21,7 +21,7 @@ export type Env = {
   NJT_PASSWORD?: string;
   TOMTOM_KEY?: string;
   PELYR_KEY?: string;
-  // Shared NJ Transit sign-in tokens (see njtoken.ts)
+  // Shared NJ Transit sign-in tokens and bus list (see njtoken.ts, njbus.ts)
   TOKENS?: KVNamespace;
 };
 

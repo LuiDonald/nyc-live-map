@@ -11,13 +11,24 @@ const BASE = "https://pcsdata.njtransit.com/api/BUSDV2";
 
 class NotApproved extends Error {}
 
+// getVehicleLocations lists each bus 5-6 times as identical rows (about 1 MB for the
+// region). Dropping exact repeats before parsing keeps the Worker under its CPU limit.
+function parseRows(text: string): unknown {
+  const t = text.trim();
+  if (t.startsWith("[{") && t.endsWith("}]")) {
+    const uniq = [...new Set(t.slice(2, -2).split("},{"))];
+    try { return JSON.parse(`[{${uniq.join("},{")}}]`); } catch { /* unusual text: parse it whole */ }
+  }
+  return JSON.parse(text);
+}
+
 async function post(method: string, fields: Record<string, string>) {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.append(k, v);
   const res = await fetch(`${BASE}/${method}`, { method: "POST", body });
   const text = await res.text();
   let json: any;
-  try { json = JSON.parse(text); } catch { throw new Error(`NJT bus ${method} ${res.status}: ${text.slice(0, 120)}`); }
+  try { json = method === "getVehicleLocations" ? parseRows(text) : JSON.parse(text); } catch { throw new Error(`NJT bus ${method} ${res.status}: ${text.slice(0, 120)}`); }
   if (json?.errorMessage) throw new Error(`NJT bus ${method}: ${json.errorMessage}`);
   return json;
 }
@@ -42,8 +53,8 @@ async function call(env: Env, _ctx: ExecutionContext, method: string, fields: Re
 
 const memo = <T,>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>) => sharedMemo(ctx, `njbus/${key}`, ttl, build);
 
-// Two circles (radius in miles here; the API takes feet) cover Hudson/Essex/Bergen and Middlesex/Union/Somerset.
-const CENTERS: [number, number, number][] = [[40.78, -74.12, 15], [40.52, -74.38, 15]];
+// One 30-mile circle (the API takes feet) covers Bergen/Hudson/Essex down to Middlesex/Monmouth.
+const CENTERS: [number, number, number][] = [[40.66, -74.25, 30]];
 type VL = { VehicleLat: string; VehicleLong: string; VehicleID: string; VehiclePassengerLoad: string; VehicleRoute: string;
   VehicleDestination: string; VehicleInternalTripNumber: string; VehicleScheduledDeparture: string; VehicleSecondsLate: string };
 
@@ -64,6 +75,34 @@ async function buses(env: Env, ctx: ExecutionContext) {
     });
   }
   return { type: "FeatureCollection", features };
+}
+
+// The bus list is shared by every copy of the Worker through KV and rebuilt at most
+// every 2 minutes (about 720 KV writes a day; the free plan allows 1,000). A copy that
+// finds an older list serves it at once and refreshes it in the background.
+const SHARE_MS = 120_000, STALE_MS = 15 * 60_000;
+type Shared = { at: number; v: Awaited<ReturnType<typeof buses>> };
+let refreshing: Promise<unknown> | null = null;
+
+async function sharedBuses(env: Env, ctx: ExecutionContext) {
+  const kv = env.TOKENS;
+  if (!kv) return buses(env, ctx);
+  const hit = await kv.get<Shared>("data:njbus", "json");
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && age < SHARE_MS) return hit.v;
+  const build = async () => {
+    const v = await buses(env, ctx);
+    await kv.put("data:njbus", JSON.stringify({ at: Date.now(), v }), { expirationTtl: 3600 });
+    return v;
+  };
+  if (hit && age < STALE_MS) {
+    if (!refreshing) {
+      refreshing = build().catch(() => {}).finally(() => (refreshing = null));
+      ctx.waitUntil(refreshing);
+    }
+    return hit.v;
+  }
+  return build();
 }
 
 type DVTrip = { public_route: string; header: string; lanegate: string; departuretime: string; departurestatus: string;
@@ -96,7 +135,7 @@ export const njbus = new Hono<{ Bindings: Env }>()
   })
   .get("/buses", async (c) => {
     const ctx = c.executionCtx as ExecutionContext;
-    try { return c.json(await memo(ctx, "buses", 30, () => buses(c.env, ctx))); } catch (e) { return fail(c, e); }
+    try { return c.json(await memo(ctx, "buses", 30, () => sharedBuses(c.env, ctx))); } catch (e) { return fail(c, e); }
   })
   .get("/stop/:code", async (c) => {
     const code = c.req.param("code");

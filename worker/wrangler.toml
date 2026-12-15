@@ -15,7 +15,7 @@ run_worker_first = ["/api/*"]
 [observability]
 enabled = true
 
-# Shared NJ Transit sign-in tokens (NJ Transit allows only a few new tokens a day)
+# Shared NJ Transit sign-in tokens (only a few new ones a day) and the NJ Transit bus list
 [[kv_namespaces]]
 binding = "TOKENS"
 id = "066012f14f20446486f641f58184abb8"
