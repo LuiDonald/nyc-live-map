@@ -105,10 +105,18 @@ const ttlFor = (path: string, cc: string | null) => {
 const send = (e: Entry, stale = false) =>
   new Response(e.body, { headers: { "Content-Type": e.type, "Cache-Control": e.cc, ...(stale ? { "X-Served-Stale": "1" } : {}) } });
 
+// Only query parameters a route actually reads are part of the cache key, so adding
+// random ones (?x=123) can't skip the cache and make every request hit the agencies.
+const QUERY_PARAMS = ["bbox"];
+const cacheKey = (url: URL) => {
+  const kept = QUERY_PARAMS.filter((k) => url.searchParams.has(k)).map((k) => `${k}=${url.searchParams.get(k)}`);
+  return url.pathname + (kept.length ? `?${kept.join("&")}` : "");
+};
+
 export const responseCache = async (c: { req: { method: string; url: string }; res: Response }, next: () => Promise<void>) => {
   const url = new URL(c.req.url);
   if (c.req.method !== "GET" || url.pathname === "/api/health") return next();
-  const key = url.pathname + url.search;
+  const key = cacheKey(url);
   const hit = RESP.get(key);
   if (hit && hit.exp > Date.now()) {
     c.res = send(hit);

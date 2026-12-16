@@ -67,7 +67,7 @@ function stationHtml(code: string) {
     const rows = list.filter((a) => a.dir === dir).slice(0, 5);
     if (!rows.length) return "";
     return `<h4>${label}</h4>${rows.map((a) => {
-      const dots = a.colors.map((c) => `<i class="path-dot" style="background:${c}"></i>`).join("");
+      const dots = a.colors.filter((c) => /^#[0-9a-f]{3,8}$/i.test(c)).map((c) => `<i class="path-dot" style="background:${c}"></i>`).join("");
       const m = Math.round(a.s / 60);
       return `<div class="arr">${dots}<span class="dest">${esc(a.head)}</span><span class="min">${m <= 0 ? "now" : `${m} min`}</span></div>`;
     }).join("")}`;

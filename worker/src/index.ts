@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
 import { subway } from "./subway";
 import { bus } from "./bus";
 import { roads, flow } from "./roads";
@@ -26,6 +27,9 @@ export type Env = {
 };
 
 const app = new Hono<{ Bindings: Env }>().basePath("/api");
+
+// Standard security headers on every API answer (the site's own pages get theirs from web/public/_headers)
+app.use("*", secureHeaders({ crossOriginResourcePolicy: "same-origin" }));
 
 // Every GET answer is kept in memory for its max-age (see cache.ts)
 app.use("*", responseCache);

@@ -21,7 +21,7 @@ export const pathTrains = new Hono<{ Bindings: Env }>().get("/", async (c) => {
           dir: d.label, // ToNY / ToNJ
           target: m.target,
           secs: Number(m.secondsToArrival),
-          colors: String(m.lineColor ?? "").split(",").map((x: string) => "#" + x.trim().toLowerCase()).filter((x: string) => x.length > 1),
+          colors: String(m.lineColor ?? "").split(",").map((x: string) => "#" + x.trim().toLowerCase()).filter((x: string) => /^#[0-9a-f]{3,8}$/.test(x)),
           head: m.headSign ?? "",
         })),
       );
