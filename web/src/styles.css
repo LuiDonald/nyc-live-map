@@ -48,7 +48,19 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(-
 .arr { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 2px 0; }
 .arr .dest { flex: 1; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .arr .min { color: #7ee787; font-variant-numeric: tabular-nums; }
-.pop.cam img { display: block; width: 300px; max-width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: #0b0f14; margin: 4px 0; }
+.pop.cam img { display: block; width: 300px; max-width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: #0b0f14; margin: 4px 0; cursor: zoom-in; }
+.cam-foot { display: flex; align-items: center; gap: 8px; }
+.cam-foot .muted { flex: 1; }
+.cam-zoom { flex: none; font: inherit; font-size: 11px; color: var(--text); background: #1b2531; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.cam-zoom:hover { background: #243140; }
+/* Full-window live camera view */
+.cam-big { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(3, 6, 10, 0.86); padding: 16px; }
+.cam-big figure { margin: 0; display: flex; flex-direction: column; gap: 8px; max-width: 100%; max-height: 100%; }
+.cam-big-head { display: flex; align-items: center; gap: 12px; }
+.cam-big-head h3 { flex: 1; margin: 0; font-size: 16px; }
+.cam-big-close { font: inherit; font-size: 26px; line-height: 1; color: var(--text); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+.cam-big img { display: block; width: min(1100px, calc(100vw - 32px), calc((100vh - 110px) * 1.47)); aspect-ratio: 352 / 240; object-fit: contain; background: #000; border-radius: 8px; }
+.cam-big figcaption { font-size: 12px; color: var(--muted); }
 /* Popups sit above the side panel */
 .panel { z-index: 2; }
 .map .maplibregl-popup { z-index: 3; }
