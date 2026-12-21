@@ -43,6 +43,24 @@ const IMPL: Record<string, MapLayer> = {
 };
 const DEFAULT_ON = ["subway"];
 
+// Phones get a bottom sheet with tabs instead of the side panel.
+const PHONE = "(max-width: 600px)";
+function usePhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const q = window.matchMedia(PHONE);
+    const on = (e: MediaQueryListEvent) => setPhone(e.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
+type Sheet = "peek" | "half" | "full";
+type Tab = "delays" | "layers" | "commute";
+const TABS: [Tab, string][] = [["delays", "Delays"], ["layers", "Layers"], ["commute", "Edison ⇄ Penn"]];
+const UP: Record<Sheet, Sheet> = { peek: "half", half: "full", full: "full" };
+const DOWN: Record<Sheet, Sheet> = { peek: "peek", half: "peek", full: "half" };
+
 type Health = { ok: boolean; time: string; keys?: Keys } | null;
 
 export default function App() {
@@ -53,11 +71,14 @@ export default function App() {
   const [enabled, setEnabled] = useState<Record<string, boolean>>({});
   const [status, setStatusMap] = useState<Record<string, string | null>>({});
   const [health, setHealth] = useState<Health>(null);
-  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 600);
+  const isPhone = usePhone();
+  const [sheet, setSheet] = useState<Sheet>("peek"); // phones: how far the bottom sheet is pulled up
+  const [tab, setTab] = useState<Tab>("layers");
   const [showCommute, setShowCommute] = useState(() => localStorage.getItem("showCommute") === "on"); // off unless asked for
   useEffect(() => localStorage.setItem("showCommute", showCommute ? "on" : "off"), [showCommute]);
 
   useEffect(() => {
+    const phone = window.matchMedia(PHONE).matches;
     const [z, lat, lon] = location.hash.slice(1).split("/").map(Number);
     const urlView = [z, lat, lon].every(Number.isFinite) ? { zoom: z, center: [lon, lat] as [number, number] } : null;
     const map = new maplibregl.Map({
@@ -66,16 +87,30 @@ export default function App() {
       // A view in the URL (#zoom/lat/lon) wins over the default framing
       ...(urlView ?? {
         bounds: REGION.initialView,
-        // leave room for the panel: on the left on desktop, on top on phones
-        fitBoundsOptions: { padding: window.innerWidth < 600 ? { top: 110, bottom: 20, left: 10, right: 10 } : { top: 20, bottom: 20, left: 280, right: 20 } },
+        // leave room for the panel: on the left on desktop, the bottom sheet on phones
+        fitBoundsOptions: { padding: phone ? { top: 50, bottom: 130, left: 10, right: 10 } : { top: 20, bottom: 20, left: 280, right: 20 } },
       }),
       maxBounds: [
         [REGION.bounds[0] - 0.5, REGION.bounds[1] - 0.5],
         [REGION.bounds[2] + 0.5, REGION.bounds[3] + 0.5],
       ],
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
-    map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+    // On phones the bottom sheet covers the lower corners, so the controls go to the top
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), phone ? "top-left" : "bottom-right");
+    // MapLibre opens the compact credits at first; on a phone fold them to the ⓘ button
+    if (phone) {
+      const fold = () => mapDiv.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+      map.once("load", fold);
+      map.once("idle", fold);
+    }
+    map.addControl(new maplibregl.NavigationControl({ showCompass: !phone }), phone ? "top-right" : "bottom-right");
+    // "Where am I": the position stays in the browser and is never sent to the server
+    map.addControl(
+      new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, fitBoundsOptions: { maxZoom: 14 } }),
+      phone ? "top-right" : "bottom-right",
+    );
+    if (window.matchMedia("(pointer: coarse)").matches) snapTaps(map);
     // Layers can be added once the style is parsed; no need to wait for every tile
     map.once("style.load", () => setLoaded(true));
     map.once("load", () => setLoaded(true));
@@ -123,27 +158,17 @@ export default function App() {
   }, []);
 
   const groups = [...new Set(LAYERS.map((l) => l.group))];
-
-  return (
-    <div className="app">
-      <div ref={mapDiv} className="map" />
-      <aside className={`panel${collapsed ? " collapsed" : ""}`}>
-        <header>
-          <button className="collapse" onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? "Show panel" : "Hide panel"}>
-            {collapsed ? "▾" : "▴"}
-          </button>
-          <h1>NYC Live Map</h1>
-          <p className="sub">{REGION.name}</p>
-          <p className={`status ${health?.ok ? "ok" : "down"}`}>
-            {health === null ? "Connecting…" : health.ok ? "Data proxy online" : "Data proxy offline"}
-          </p>
-        </header>
-        <div className="panel-body">
-        <Delays onPick={(at) => mapRef.current?.flyTo({ center: at, zoom: 12.5 })} />
-        <button className="commute-toggle" onClick={() => setShowCommute((v) => !v)}>
-          {showCommute ? "Hide" : "Show"} Edison ⇄ Penn times
-        </button>
-        {showCommute && <Commute />}
+  const pick = (at: [number, number]) => {
+    if (isPhone) setSheet("peek"); // show the map, not the list
+    mapRef.current?.flyTo({ center: at, zoom: 12.5 });
+  };
+  const statusLine = (
+    <p className={`status ${health?.ok ? "ok" : "down"}`}>
+      {health === null ? "Connecting…" : health.ok ? "Data proxy online" : "Data proxy offline"}
+    </p>
+  );
+  const layerList = (
+    <>
         {groups.map((g) => (
           <section key={g}>
             <h2>{g}</h2>
@@ -177,6 +202,9 @@ export default function App() {
             })}
           </section>
         ))}
+    </>
+  );
+  const credits = (
         <footer className="credits">
           <p>
             Data obtained from MTA, NJ TRANSIT, Port Authority of NY &amp; NJ, NYC DOT, NYC Open Data, 511NY, 511NJ, FAA, National Weather
@@ -189,8 +217,110 @@ export default function App() {
             positions are not for navigation.
           </p>
         </footer>
+  );
+
+  if (isPhone) {
+    // Bottom sheet: drag or tap the handle to pull it up or down; tap a tab to open it
+    const openTab = (t: Tab) => {
+      if (t === tab && sheet !== "peek") setSheet("peek");
+      else {
+        setTab(t);
+        if (sheet === "peek") setSheet("half");
+      }
+    };
+    return (
+      <div className="app">
+        <div ref={mapDiv} className="map" />
+        <aside className={`sheet ${sheet}`} aria-label="Map panel">
+          <div
+            className="sheet-grab"
+            onPointerDown={(e) => dragStart(e, (dir) => setSheet((s) => (dir > 0 ? DOWN[s] : UP[s])))}
+          >
+            <button className="sheet-handle" onClick={() => setSheet((s) => (s === "peek" ? "half" : "peek"))} aria-label={sheet === "peek" ? "Pull up the panel" : "Lower the panel"}>
+              <span />
+            </button>
+            <header className="sheet-head">
+              <h1>NYC Live Map</h1>
+              {statusLine}
+            </header>
+            <nav className="sheet-tabs" role="tablist">
+              {TABS.map(([t, label]) => (
+                <button key={t} role="tab" aria-selected={tab === t && sheet !== "peek"} className={tab === t && sheet !== "peek" ? "on" : ""} onClick={() => openTab(t)}>
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </div>
+          <div className="sheet-body">
+            {/* Delays and layers stay mounted so they keep updating while hidden */}
+            <div hidden={tab !== "delays"}><Delays onPick={pick} /></div>
+            <div hidden={tab !== "layers"}>{layerList}{credits}</div>
+            {tab === "commute" && <Commute />}
+          </div>
+        </aside>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app">
+      <div ref={mapDiv} className="map" />
+      <aside className="panel">
+        <header>
+          <h1>NYC Live Map</h1>
+          <p className="sub">{REGION.name}</p>
+          {statusLine}
+        </header>
+        <div className="panel-body">
+        <Delays onPick={pick} />
+        <button className="commute-toggle" onClick={() => setShowCommute((v) => !v)}>
+          {showCommute ? "Hide" : "Show"} Edison ⇄ Penn times
+        </button>
+        {showCommute && <Commute />}
+        {layerList}
+        {credits}
         </div>
       </aside>
     </div>
   );
+}
+
+// A vertical swipe on the sheet's top bar: dir is +1 (down) or -1 (up); short taps are ignored
+function dragStart(e: React.PointerEvent, done: (dir: number) => void) {
+  const y0 = e.clientY;
+  const up = (ev: PointerEvent) => {
+    window.removeEventListener("pointerup", up);
+    const dy = ev.clientY - y0;
+    if (Math.abs(dy) > 30) done(Math.sign(dy));
+  };
+  window.addEventListener("pointerup", up);
+}
+
+// Fingers are less precise than a mouse: a tap that just misses a dot, plane or train is
+// replayed as a tap on the nearest one within TAP_PX, so the layers' own click handlers fire.
+const TAP_PX = 18;
+const BASEMAP = "openmaptiles";
+function snapTaps(map: maplibregl.Map) {
+  const replayed = new WeakSet<Event>();
+  map.on("click", (e) => {
+    if (replayed.has(e.originalEvent)) return;
+    const ours = (map.getStyle().layers ?? [])
+      .filter((l) => (l.type === "circle" || l.type === "symbol") && "source" in l && l.source !== BASEMAP)
+      .map((l) => l.id);
+    if (!ours.length || map.queryRenderedFeatures(e.point, { layers: ours }).length) return; // a direct hit
+    const { x, y } = e.point;
+    let best: maplibregl.Point | null = null;
+    let bestD = Infinity;
+    for (const f of map.queryRenderedFeatures([[x - TAP_PX, y - TAP_PX], [x + TAP_PX, y + TAP_PX]], { layers: ours })) {
+      if (f.geometry.type !== "Point") continue;
+      const p = map.project(f.geometry.coordinates as [number, number]);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bestD) [best, bestD] = [p, d];
+    }
+    if (!best || bestD > TAP_PX) return;
+    const r = map.getCanvas().getBoundingClientRect();
+    const ev = new MouseEvent("click", { clientX: r.left + best.x, clientY: r.top + best.y });
+    replayed.add(ev);
+    map.fire(new maplibregl.MapMouseEvent("click", map, ev));
+  });
 }

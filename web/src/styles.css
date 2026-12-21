@@ -11,6 +11,7 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+html, body { overscroll-behavior: none; }
 .app { position: relative; height: 100%; }
 .map { position: absolute; inset: 0; }
 .panel {
@@ -31,9 +32,6 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(-
 .panel label { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
 .panel label.soon { color: var(--muted); cursor: default; }
 .tag { margin-left: auto; font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
-@media (max-width: 600px) {
-  .panel { width: auto; right: 12px; max-height: 45%; }
-}
 .layer-status { font-size: 11px; color: var(--muted); margin: -1px 0 3px 24px; }
 
 /* Popups */
@@ -86,14 +84,6 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(-
 /* Credits */
 .credits { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 10px; line-height: 1.45; color: var(--muted); }
 
-/* Collapse (phones) */
-.panel header { position: relative; }
-.collapse { position: absolute; right: -4px; top: -2px; background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; width: 24px; height: 24px; cursor: pointer; display: none; }
-.panel.collapsed .panel-body { display: none; }
-@media (max-width: 600px) {
-  .collapse { display: block; }
-  .panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; padding: 10px 12px; }
-}
 
 /* Commute */
 .commute-toggle { margin-top: 10px; width: 100%; background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 5px; font-size: 12px; cursor: pointer; }
@@ -134,3 +124,70 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(-
 .bullet.round { border-radius: 50%; padding: 0; width: 14px; }
 .delays li b.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .credits p { margin: 0 0 6px; }
+
+/* ---------- Phones: bottom sheet with tabs ---------- */
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  display: flex; flex-direction: column;
+  background: var(--panel); backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, .45);
+  padding-bottom: env(safe-area-inset-bottom);
+  transition: height .22s ease;
+}
+.sheet.peek { height: calc(116px + env(safe-area-inset-bottom)); }
+.sheet.half { height: 52dvh; }
+.sheet.full { height: calc(100dvh - 56px - env(safe-area-inset-top)); }
+.sheet-grab { flex: none; touch-action: none; padding: 0 14px; }
+.sheet-handle { display: block; width: 100%; height: 22px; background: none; border: 0; padding: 0; cursor: grab; }
+.sheet-handle span { display: block; width: 40px; height: 5px; margin: 8px auto; border-radius: 3px; background: #3a4654; }
+.sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sheet-head h1 { font-size: 16px; margin: 0; }
+.sheet-head .status { margin: 0; font-size: 11px; color: var(--muted); }
+.sheet-tabs { display: flex; gap: 6px; margin: 10px 0 8px; }
+.sheet-tabs button {
+  flex: 1; min-height: 40px; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--muted); background: rgba(255, 255, 255, .04); border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+}
+.sheet-tabs button.on { color: var(--text); border-color: #58a6ff; background: rgba(88, 166, 255, .14); }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 14px; -webkit-overflow-scrolling: touch; }
+.sheet.peek .sheet-body { visibility: hidden; }
+.sheet-body h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 4px; border-top: 1px solid var(--line); padding-top: 10px; }
+.sheet-body section:first-child h2 { border-top: 0; padding-top: 0; margin-top: 4px; }
+.sheet-body .attention h2 { margin-top: 2px; }
+
+/* Finger-sized targets */
+.sheet-body label { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.sheet-body label.soon { color: var(--muted); }
+.sheet-body input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: #58a6ff; }
+.sheet-body .layer-status { font-size: 12px; margin: -6px 0 4px 34px; }
+.sheet-body .legend { margin: 0 0 6px 34px; font-size: 11px; }
+.sheet-body .delays .d-tabs { gap: 6px; }
+.sheet-body .delays .d-tabs button { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+.sheet-body .attention li { padding: 9px 10px; font-size: 13px; }
+.sheet-body .delays li b { font-size: 14px; }
+.sheet-body .delays .d-head { font-size: 11px; }
+.sheet-body .delays .d-all { min-height: 40px; font-size: 13px; }
+.sheet-body .delays .d-planned summary { min-height: 40px; display: flex; align-items: center; font-size: 13px; }
+.sheet-body .credits { font-size: 11px; }
+
+/* Map controls and popups on phones */
+@media (max-width: 600px) {
+  .maplibregl-ctrl-group button { width: 40px; height: 40px; }
+  .maplibregl-ctrl-top-right { top: env(safe-area-inset-top); }
+  .maplibregl-ctrl-top-left { top: env(safe-area-inset-top); }
+  /* Popups become a full-width card above the bottom sheet, so they never run off the screen */
+  .maplibregl-popup {
+    position: fixed; left: 10px !important; right: 10px; top: auto !important;
+    bottom: calc(124px + env(safe-area-inset-bottom)); transform: none !important; max-width: none !important;
+  }
+  .maplibregl-popup-tip { display: none; }
+  .maplibregl-popup-content { box-shadow: 0 8px 30px rgba(0, 0, 0, .6); }
+  .pop.cam img { width: 100%; }
+  .maplibregl-popup-close-button { width: 36px; height: 36px; font-size: 22px; }
+  .maplibregl-popup-content .pop { max-height: 42dvh; }
+  .pop p, .arr { font-size: 13px; }
+  .cam-zoom { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+  .cam-big-close { width: 44px; height: 44px; font-size: 30px; }
+  .cam-big { padding: max(16px, env(safe-area-inset-top)) 12px 16px; }
+}
