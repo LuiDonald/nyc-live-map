@@ -1,7 +1,8 @@
 // Builds NJ Transit rail and light rail track lines from the NJT rail GTFS timetable.
 // Usage: node scripts/build-njrail.mjs <gtfs-dir>
 // Outputs web/public/data/njrail-lines.geojson: one path per line (branches included),
-// in NJ Transit's own line colours, clipped to the map area.
+// in NJ Transit's own line colours, clipped to the map area; and njrail-net.json: train
+// stations and the track between each pair of consecutive stops, used to place the trains.
 import fs from "node:fs";
 import path from "node:path";
 import { eachRow, r5 } from "./lib/gtfs.mjs";
@@ -26,7 +27,12 @@ await eachRow(dir, "routes.txt", (r) => {
 const SKIP = new Set(["Meadowlands Rail Line"]);
 
 const shapeLine = {}; // shape_id -> line name
-await eachRow(dir, "trips.txt", (t) => { if (!SKIP.has(routeLine[t.route_id])) shapeLine[t.shape_id] ||= routeLine[t.route_id]; });
+const tripShape = {}; // heavy rail trips only: trip_id -> shape_id
+await eachRow(dir, "trips.txt", (t) => {
+  const line = routeLine[t.route_id];
+  if (!SKIP.has(line)) shapeLine[t.shape_id] ||= line;
+  if (!lineInfo[line].light) tripShape[t.trip_id] = t.shape_id;
+});
 
 const shapes = {};
 await eachRow(dir, "shapes.txt", (p) => {
@@ -104,3 +110,36 @@ features.sort((a, b) => Number(a.properties.light) - Number(b.properties.light))
 fs.writeFileSync(path.join(out, "njrail-lines.geojson"), JSON.stringify({ type: "FeatureCollection", features }));
 const lines = [...new Set(features.map((f) => f.properties.line))];
 console.log(`lines ${lines.length} (${lines.join(", ")}), pieces ${features.length}, points ${features.reduce((a, f) => a + f.geometry.coordinates.length, 0)}`);
+
+// Stations and stop-to-stop track for placing trains (stop ids match NJ Transit's real-time feed)
+// The timetable shouts its names: "EDISON STATION" -> "Edison", "NEW YORK PENN STATION" -> "New York Penn Station"
+const NAMES = { "NEWARK AIRPORT RAILROAD STATION": "Newark Airport", "WAYNE/ROUTE 23 TRANSIT CENTER [RR]": "Wayne/Route 23", "RAMSEY ROUTE 17 STATION": "Ramsey Route 17", "MEADOWLANDS RAIL STATION": "Meadowlands", "EDISON STATION": "Edison", "HOHOKUS": "Ho-Ho-Kus", "MSU": "Montclair State University" };
+const niceName = (n) => NAMES[n] ?? n.toLowerCase().replace(/(^|[\s/.-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\bN([jy])\b/g, (m) => m.toUpperCase());
+const stops = {};
+await eachRow(dir, "stops.txt", (s) => { stops[s.stop_id] = [r5(+s.stop_lon), r5(+s.stop_lat), niceName(s.stop_name.trim())]; });
+const calls = {};
+await eachRow(dir, "stop_times.txt", (st) => { if (tripShape[st.trip_id] !== undefined) (calls[st.trip_id] ||= []).push([+st.stop_sequence, st.stop_id]); });
+const nearest = (c, [x, y], from) => {
+  let bi = from, bd = Infinity;
+  for (let j = from; j < c.length; j++) { const d = (c[j][0] - x) ** 2 + (c[j][1] - y) ** 2; if (d < bd) { bd = d; bi = j; } }
+  return bi;
+};
+const stations = {}, segments = {}, patterns = new Set();
+for (const [trip, rows] of Object.entries(calls)) {
+  const ids = rows.sort((a, b) => a[0] - b[0]).map((r) => r[1]);
+  const key = ids.join(">");
+  if (patterns.has(key)) continue;
+  patterns.add(key);
+  for (const id of ids) stations[id] = stops[id];
+  const c = shapes[tripShape[trip]]; // already in order: sorted while drawing the lines above
+  for (let i = 1, from = 0; i < ids.length; i++) {
+    const a = stops[ids[i - 1]].slice(0, 2), b = stops[ids[i]].slice(0, 2), k = `${ids[i - 1]}>${ids[i]}`;
+    const ia = c ? nearest(c, a, from) : 0, ib = c ? nearest(c, b, ia) : 0;
+    from = ia;
+    if (segments[k]) continue;
+    const mid = ib > ia ? c.slice(ia + 1, ib).map(([x, y]) => [x, y]) : [];
+    segments[k] = simplify([a, ...mid, b], 0.0001).map(([x, y]) => [r5(x), r5(y)]);
+  }
+}
+fs.writeFileSync(path.join(out, "njrail-net.json"), JSON.stringify({ stations, segments }));
+console.log(`stations ${Object.keys(stations).length}, segments ${Object.keys(segments).length}`);

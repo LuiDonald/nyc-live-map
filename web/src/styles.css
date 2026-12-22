@@ -91,6 +91,8 @@ html, body { overscroll-behavior: none; }
 .commute h2 { margin-top: 12px; }
 .commute h4 { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 3px; }
 .njt-badge { font-size: 9px; font-weight: 700; color: #0b0f14; background: #f0883e; border-radius: 3px; padding: 1px 4px; }
+.njt-eta { font-size: 11px; color: var(--muted); margin: -1px 0 4px; padding-left: 34px; font-variant-numeric: tabular-nums; }
+.njt-eta b { color: var(--text); font-weight: 600; }
 .key-note { font-size: 11px; color: #d29922; margin: 4px 0; line-height: 1.4; }
 .key-note code { font-size: 10px; }
 .penn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

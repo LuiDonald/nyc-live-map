@@ -10,6 +10,7 @@
     "dev:web": "npm run dev -w web",
     "dev:worker": "npm run dev -w worker",
     "build": "npm run build -w web",
+    "test": "node --test \"web/test/*.test.ts\" \"worker/test/*.test.ts\"",
     "data:subway": "node scripts/build-subway.mjs",
     "data:ferry": "node scripts/build-ferry.mjs",
     "data:path": "node scripts/build-path.mjs",

@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import type { Conditions } from "./layers/city";
+import { clock as clockAt, timing, type Stop } from "./njtrain";
 
 // Edison <-> New York Penn at a glance: NJ Transit both ways, the subway
 // waiting at Penn, and the weather at each end.
-type Dep = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number };
+type Dep = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number; edison: Stop | null; cancelled: boolean };
 type Net = { stops: Record<string, [number, number, string, string]>; routes: Record<string, { color: string; text: string }> };
 type Train = { r: string; up: [string, number][] };
 
 const PENN_STATIONS = new Set(["128", "A28"]); // 34 St-Penn Station: 1/2/3 and A/C/E
-const REFRESH_MS = 60000;
+const REFRESH_MS = 30000;
 
 async function getJson(url: string) {
   try {
@@ -67,23 +68,34 @@ export function Commute() {
     const c = net?.routes[r] ?? { color: "#808183", text: "#fff" };
     return <span className="route-badge" style={{ background: c.color, color: c.text }}>{r.replace(/X$/, "")}</span>;
   };
-  const depList = (list: Dep[], empty: string) =>
-    list.length ? (
-      list.map((d) => (
-        <div className="arr" key={d.train + d.time}>
+  // One train: its departure, then when it is expected at Edison. For trains from Edison that
+  // second line only appears when the time has changed.
+  const depRow = (d: Dep, toEdison: boolean) => {
+    const at = d.edison && timing(d.edison);
+    const late = at ? at.late : Math.max(0, d.lateMin);
+    return (
+      <div key={d.train + d.time}>
+        <div className="arr">
           <span className="njt-badge">{d.line || "NJT"}</span>
           <span className="dest">
             {clock(d.time)} · #{d.train}
             {d.track ? ` · Trk ${d.track}` : ""}
           </span>
-          <span className="min" style={d.lateMin > 0 ? { color: "#f85149" } : undefined}>
-            {d.lateMin > 0 ? `+${d.lateMin}` : d.status || "On time"}
+          <span className="min" style={late > 0 || d.cancelled ? { color: "#f85149" } : undefined}>
+            {d.cancelled ? "Cancelled" : late > 0 ? `${late} min late` : d.status || "On time"}
           </span>
         </div>
-      ))
-    ) : (
-      <p className="muted small">{empty}</p>
+        {at && !d.cancelled && (toEdison || late > 0) && (
+          <div className="njt-eta">
+            {toEdison ? "Arrives Edison" : "Now leaves Edison"} <b>{clockAt(at.eta)}</b>
+            {late > 0 ? ` (was ${clockAt(at.sched)})` : ""}
+          </div>
+        )}
+      </div>
     );
+  };
+  const depList = (list: Dep[], empty: string, toEdison: boolean) =>
+    list.length ? list.map((d) => depRow(d, toEdison)) : <p className="muted small">{empty}</p>;
 
   const ed = temp("KSMQ"), nyc = temp("KNYC");
   const up = subway.filter((x) => x.dir === "Uptown").slice(0, 4);
@@ -105,9 +117,9 @@ export function Commute() {
       ) : (
         <>
           <h4>Edison → New York</h4>
-          {depList(njt.toNY, njt.state === "loading" ? "Loading…" : "No trains listed.")}
+          {depList(njt.toNY, njt.state === "loading" ? "Loading…" : "No trains listed.", false)}
           <h4>New York → Edison</h4>
-          {depList(njt.toEdison, njt.state === "loading" ? "Loading…" : "No trains listed.")}
+          {depList(njt.toEdison, njt.state === "loading" ? "Loading…" : "No trains listed.", true)}
         </>
       )}
       <h4>Subway at 34 St–Penn</h4>

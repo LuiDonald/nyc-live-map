@@ -16,7 +16,7 @@ Inspired by [keithligh/hk-traffic-intelligence](https://github.com/keithligh/hk-
 | LIRR & Metro-North | MTA GTFS-realtime | GPS when fresh, otherwise estimated | none |
 | MTA buses | MTA Bus Time (SIRI) | GPS | `MTA_BUSTIME_KEY` |
 | PATH trains | RidePATH arrivals (unofficial) | Estimated from countdowns | none |
-| NJ Transit trains | NJ Transit RailData | GPS | `NJT_USERNAME` / `NJT_PASSWORD` |
+| NJ Transit trains | NJ Transit RailData and GTFS-realtime | Reported position, moved along the track between reports; otherwise estimated | `NJT_USERNAME` / `NJT_PASSWORD` |
 | NJ Transit buses | NJ Transit BusData | GPS | same NJT login |
 | Ferries | NYC Ferry feed; Staten Island Ferry timetable | GPS when reported, otherwise timetable | none |
 | Road speeds, bridges & tunnels | NYC DOT Traffic Speeds (NYC Open Data) | Sensors | none |
@@ -32,14 +32,15 @@ Inspired by [keithligh/hk-traffic-intelligence](https://github.com/keithligh/hk-
 
 Layers whose key isn't set are greyed out (or hidden, for TomTom), so the site works with no keys at all.
 
-The **Delays panel** collects live service alerts from the MTA (subway, buses, LIRR, Metro-North), NJ Transit (rail, bus, light rail) and PATH, plus late LIRR trains, road incidents, airport delays and weather warnings, worst first and filterable by mode. Planned work sits in a fold below. The **Edison ⇄ Penn** button shows the next NJ Transit trains each way.
+The **Delays panel** collects live service alerts from the MTA (subway, buses, LIRR, Metro-North), NJ Transit (rail, bus, light rail) and PATH, plus late LIRR trains, road incidents, airport delays and weather warnings, worst first and filterable by mode. Planned work sits in a fold below. The **Edison ⇄ Penn** button shows the next NJ Transit trains each way, with the expected time at Edison. Tap an NJ Transit train for its delay and new arrival time at the next stop (and at Edison, if it is going there).
 
 ### How accurate are train positions?
 
-- **GPS** (NJ Transit trains, MTA and NJ Transit buses, LIRR and Metro-North when fresh): drawn where the vehicle reported itself. NJ Transit positions refresh about every 30 seconds and the dot stays put in between.
+- **GPS** (MTA and NJ Transit buses, LIRR and Metro-North when fresh): drawn where the vehicle reported itself.
+- **NJ Transit trains**: most report a real position about once a minute. Between reports the dot moves along the track so that it reaches the next stop at NJ Transit's expected time, and waits just short of the station until NJ Transit says the train has moved on; if no new report comes for 75 seconds the dot stops, since the train has probably slowed. A train with no recent report (dark outline) is placed from its stop times alone. Checked against the next real report on 22 Dec 2026 (77 reports), the dot was typically 0.19 miles off and within 0.47 miles nine times in ten.
 - **Estimated** (subway, PATH, LIRR and Metro-North without fresh GPS): the feeds give arrival times, not positions. A train due at the next station in 2 minutes, on a hop that normally takes 3, is drawn two-thirds of the way along the real track. New data arrives every 15 seconds; between updates the dot glides at timetable speed (subway 4×/s, PATH 2×/s, rail 1×/s), then snaps to the corrected spot.
 
-Each train's popup says which kind it is ("Live GPS" or "Position estimated…").
+Each train's popup says which kind it is ("Live GPS", "Position reported…" or "Position estimated…").
 
 ## How it works
 
@@ -65,6 +66,8 @@ cp worker/.dev.vars.example worker/.dev.vars   # add whichever API keys you have
 npm run build                                  # build the site into web/dist
 npm run dev:worker                             # site and API on http://localhost:8787
 ```
+
+`npm test` checks the NJ Transit position and arrival-time logic.
 
 For frontend work with hot reload, also run `npm run dev:web` (http://localhost:5173, proxies `/api` to the Worker).
 
@@ -108,7 +111,7 @@ The static lines and stations rarely change. To rebuild them, download each agen
 | Subway | http://web.mta.info/developers/data/nyct/subway/google_transit.zip | `npm run data:subway -- /tmp/subway` |
 | LIRR & Metro-North | http://web.mta.info/developers/data/lirr/google_transit.zip, http://web.mta.info/developers/data/mnr/google_transit.zip | `npm run data:rail -- lirr=/tmp/lirr mnr=/tmp/mnr` |
 | PATH | http://data.trilliumtransit.com/gtfs/path-nj-us/path-nj-us.zip | `npm run data:path -- /tmp/path` |
-| NJ Transit rail | https://files.mobilitydatabase.org/mdb-509/latest.zip | `npm run data:njrail -- /tmp/njrail` |
+| NJ Transit rail | https://files.mobilitydatabase.org/mdb-509/latest.zip | `npm run data:njrail -- /tmp/njrail` (rebuild when NJ Transit changes its timetable: it also places the trains) |
 | NJ Transit bus | https://files.mobilitydatabase.org/mdb-508/latest.zip | `npm run data:njbus -- /tmp/njbus` |
 | Ferries | http://nycferry.connexionz.net/rtt/public/resource/gtfs.zip, https://www.nyc.gov/html/dot/downloads/misc/siferry-gtfs.zip | `npm run data:ferry -- nf=/tmp/nycferry si=/tmp/siferry` |
 
@@ -124,7 +127,8 @@ npm run data:subway -- /tmp/subway
 
 - **Subway station popups** group arrivals by the direction on each platform's signs (MTA Subway Stations dataset): "Manhattan" and "Canarsie" on the L, "Uptown" and "Downtown" on north–south lines. The MTA's "Inbound" becomes "Manhattan".
 - **PATH** live arrivals come from the same unofficial JSON the RidePATH app uses; it needs no key but may change without notice.
-- **NJ Transit** uses the RailData and BusData APIs. Endpoint and field names follow the open-source [jtarrio/raildata](https://github.com/jtarrio/raildata) client. BusData returns each bus several times; the Worker removes the duplicates.
+- **NJ Transit** uses the RailData, rail GTFS-realtime and BusData APIs, each with its own sign-in token. Endpoint and field names follow the open-source [jtarrio/raildata](https://github.com/jtarrio/raildata) client. BusData returns each bus several times; the Worker removes the duplicates.
+- **NJ Transit train positions**: the latitude and longitude in RailData's `getVehicleData` are the train's *next station*, not the train. The map uses them only to know the next stop; real positions come from the GTFS-realtime feed. The expected time at a stop is the timetable time plus the delay, using NJ Transit's clock.
 - **NJ Transit tracks** draw one path per line in NJ Transit's colours. The Meadowlands Rail Line is left out because its timetable has no real track shape.
 - **Road speeds** from NYC DOT sometimes lag by hours; the panel shows each reading's age. Bad coordinates in the feed are filtered out. Holland Tunnel, Goethals, Bayonne and Outerbridge have no sensors in that feed.
 - **511NJ** has no developer API, but its public RSS feed lists every active NJ event with coordinates, refreshed each minute.

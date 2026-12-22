@@ -1,13 +1,17 @@
 import { Hono } from "hono";
+import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import { memo as sharedMemo } from "./cache";
 import { sharedToken } from "./njtoken";
+import { boardStop, joinFeeds, type NjFeed, type NjStop } from "./njttrains";
 import type { Env } from "./index";
 
-// NJ Transit RailData API. Every method is a multipart POST to
-// https://raildata.njtransit.com/api/TrainData/<method>. Sign in once with
-// getToken (username/password) and reuse the token: NJ Transit allows only about
-// 5 new tokens a day, so it is shared through KV for 20 hours (see njtoken.ts).
-// Endpoint and field names follow the open-source jtarrio/raildata client.
+const { transit_realtime } = GtfsRealtimeBindings;
+
+// NJ Transit rail. Every method is a multipart POST to
+// https://raildata.njtransit.com/api/<api>/<method>, in two APIs with separate sign-ins:
+//   TrainData: JSON (running trains, station departures); fields follow jtarrio/raildata
+//   GTFSRT: GTFS-realtime protobuf (real positions, expected times at every stop)
+// Each API gives only about 5 new tokens a day, so tokens are shared through KV (see njtoken.ts).
 // "Missing user account" means NJ Transit hasn't approved the API request for this login yet.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const njtError = (c: any, e: unknown) =>
@@ -15,41 +19,70 @@ const njtError = (c: any, e: unknown) =>
     ? c.json({ error: "not_approved", message: "NJ Transit has not approved RailData access for this login yet" }, 503)
     : c.json({ error: "upstream", message: String(e) }, 502);
 
-const BASE = "https://raildata.njtransit.com/api/TrainData";
+const BASE = "https://raildata.njtransit.com/api";
+type Api = "TrainData" | "GTFSRT";
+const TOKEN_NAME: Record<Api, string> = { TrainData: "njt", GTFSRT: "njt-gtfsrt" };
 
-async function post(method: string, fields: Record<string, string>) {
+async function send(api: Api, method: string, fields: Record<string, string>) {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.append(k, v);
-  const res = await fetch(`${BASE}/${method}`, { method: "POST", body });
-  const text = await res.text();
+  const res = await fetch(`${BASE}/${api}/${method}`, { method: "POST", body });
+  return { status: res.status, date: res.headers.get("Date"), bytes: new Uint8Array(await res.arrayBuffer()) };
+}
+
+function parse(method: string, status: number, bytes: Uint8Array) {
+  const text = new TextDecoder().decode(bytes);
   let json: any;
-  try { json = JSON.parse(text); } catch { throw new Error(`NJT ${method} ${res.status}: ${text.slice(0, 120)}`); }
+  try { json = JSON.parse(text); } catch { throw new Error(`NJT ${method} ${status}: ${text.slice(0, 120)}`); }
   if (json?.errorMessage) throw new Error(`NJT ${method}: ${json.errorMessage}`);
   return json;
 }
 
-const token = (env: Env, stale?: string) =>
-  sharedToken(env, "njt", async () => {
-    const r = await post("getToken", { username: env.NJT_USERNAME!, password: env.NJT_PASSWORD! });
-    if (!r?.UserToken) throw new Error("NJT sign-in failed (check NJT_USERNAME / NJT_PASSWORD)");
-    return r.UserToken as string;
+const token = (env: Env, api: Api, stale?: string) =>
+  sharedToken(env, TOKEN_NAME[api], async () => {
+    const r = await send(api, "getToken", { username: env.NJT_USERNAME!, password: env.NJT_PASSWORD! });
+    const j = parse("getToken", r.status, r.bytes);
+    if (!j?.UserToken) throw new Error("NJT sign-in failed (check NJT_USERNAME / NJT_PASSWORD)");
+    return j.UserToken as string;
   }, stale);
 
 // Call with the shared token; on "Invalid token" get a new one once.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-async function call(env: Env, _ctx: ExecutionContext, method: string, fields: Record<string, string> = {}) {
-  const t = await token(env);
+async function call<T>(env: Env, api: Api, method: string, fields: Record<string, string>, read: (r: Awaited<ReturnType<typeof send>>) => T): Promise<T> {
+  const t = await token(env, api);
   try {
-    return await post(method, { token: t, ...fields });
+    return read(await send(api, method, { token: t, ...fields }));
   } catch (e) {
     if (!/invalid token/i.test(String(e))) throw e;
-    return post(method, { token: await token(env, t), ...fields });
+    return read(await send(api, method, { token: await token(env, api, t), ...fields }));
   }
 }
 
+const getJson = (env: Env, method: string, fields: Record<string, string> = {}) =>
+  call(env, "TrainData", method, fields, (r) => ({ json: parse(method, r.status, r.bytes), date: r.date }));
+const getFeed = (env: Env, method: string) =>
+  call(env, "GTFSRT", method, {}, (r) => {
+    if (r.status !== 200 || r.bytes[0] === 0x7b) parse(method, r.status, r.bytes); // errors come back as JSON
+    if (r.status !== 200) throw new Error(`NJT ${method} ${r.status}`);
+    return transit_realtime.FeedMessage.decode(r.bytes);
+  });
+
 const memo = <T,>(ctx: ExecutionContext, key: string, ttl: number, build: () => Promise<T>) => sharedMemo(ctx, `njt/${key}`, ttl, build);
 
-export type Departure = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number; color: string; stops?: string[] };
+// All live trains, at most 20 s old. `skew` corrects this machine's clock to NJ Transit's.
+const liveTrains = (env: Env, ctx: ExecutionContext) =>
+  memo(ctx, "live:v1", 20, async (): Promise<NjFeed & { skew: number }> => {
+    const [vehicles, updates, positions] = await Promise.all([
+      getJson(env, "getVehicleData"),
+      getFeed(env, "getTripUpdates"),
+      getFeed(env, "getVehiclePositions").catch(() => null), // without it, trains are placed by their stop times
+    ]);
+    const here = Date.now() / 1000, there = Date.parse(vehicles.date ?? "") / 1000 || here;
+    return { ...joinFeeds(vehicles.json ?? [], updates, positions, Math.round(there)), skew: there - here };
+  });
+
+const EDISON = "38"; // Edison's stop id in the GTFS feeds
+
+export type Departure = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number; color: string; stops?: string[]; edison?: NjStop | null };
 
 function departures(r: any): Departure[] {
   return (r?.ITEMS ?? []).map((i: any) => ({
@@ -57,6 +90,7 @@ function departures(r: any): Departure[] {
     time: i.SCHED_DEP_DATE ?? "", track: i.TRACK ?? "", status: (i.STATUS ?? "").trim(),
     lateMin: Math.round(Number(i.SEC_LATE ?? 0) / 60), color: i.BACKCOLOR ?? "",
     stops: Array.isArray(i.STOPS) ? i.STOPS.map((s: any) => s.STATION_2CHAR) : undefined,
+    edison: boardStop(EDISON, i.STOPS?.find((s: any) => s.STATION_2CHAR === "ED"), Number(i.SEC_LATE ?? 0)),
   }));
 }
 
@@ -64,43 +98,40 @@ const noKey = { error: "no_key", message: "Add NJT_USERNAME and NJT_PASSWORD to 
 const hasKey = (env: Env) => !!(env.NJT_USERNAME && env.NJT_PASSWORD);
 
 export const njt = new Hono<{ Bindings: Env }>()
-  // Live train positions
+  // Running trains: last reported position and the times at each stop. The browser works out where
+  // each one is now (web/src/njtrain.ts). Not cached downstream: an older copy would move trains backwards.
   .get("/trains", async (c) => {
     if (!hasKey(c.env)) return c.json(noKey, 503);
-    const ctx = c.executionCtx as ExecutionContext;
     try {
-      return c.json(await memo(ctx, "trains", 30, async () => {
-        const rows = (await call(c.env, ctx, "getVehicleData")) as any[];
-        return {
-          type: "FeatureCollection",
-          features: (rows ?? [])
-            .filter((v) => Number(v.LATITUDE) && Number(v.LONGITUDE))
-            .map((v) => ({
-              type: "Feature",
-              properties: { id: v.ID, line: v.TRAIN_LINE, dir: v.DIRECTION, next: v.NEXT_STOP, lateMin: Math.round(Number(v.SEC_LATE ?? 0) / 60) },
-              geometry: { type: "Point", coordinates: [Number(v.LONGITUDE), Number(v.LATITUDE)] },
-            })),
-        };
-      }));
+      const { updated, trains, skew } = await liveTrains(c.env, c.executionCtx as ExecutionContext);
+      c.header("Cache-Control", "no-store");
+      return c.json({ now: Math.round(Date.now() / 1000 + skew), updated, trains });
     } catch (e) {
       return njtError(c, e);
     }
   })
-  // Edison <-> New York Penn: next trains each way
+  // Edison <-> New York Penn: next trains each way, with the expected time at Edison
   .get("/commute", async (c) => {
     if (!hasKey(c.env)) return c.json(noKey, 503);
     const ctx = c.executionCtx as ExecutionContext;
     try {
-      return c.json(await memo(ctx, "commute", 60, async () => {
-        const [ed, ny] = await Promise.all([
-          call(c.env, ctx, "getTrainSchedule19Rec", { station: "ED" }),
-          call(c.env, ctx, "getTrainSchedule", { station: "NY" }),
-        ]);
-        const toNY = departures(ed).filter((d) => /new york|penn/i.test(d.dest)).slice(0, 4);
-        // From Penn, keep trains that actually stop at Edison
-        const toEdison = departures(ny).filter((d) => d.stops?.includes("ED")).map(({ stops, ...d }) => d).slice(0, 4);
-        return { toNY, toEdison };
-      }));
+      const [board, live] = await Promise.all([
+        memo(ctx, "commute", 30, async () => {
+          const [ed, ny] = await Promise.all([
+            getJson(c.env, "getTrainSchedule19Rec", { station: "ED" }),
+            getJson(c.env, "getTrainSchedule", { station: "NY" }),
+          ]);
+          const toNY = departures(ed.json).filter((d) => /new york|penn/i.test(d.dest)).slice(0, 4);
+          // From Penn, keep trains that actually stop at Edison
+          const toEdison = departures(ny.json).filter((d) => d.stops?.includes("ED")).map(({ stops, ...d }) => d).slice(0, 4);
+          return { toNY, toEdison };
+        }),
+        liveTrains(c.env, ctx).catch(() => null), // the departure list still works without it
+      ]);
+      const withEdison = (list: Departure[]) =>
+        list.map((d) => ({ ...d, edison: live?.upcoming[d.train]?.find((s) => s[0] === EDISON) ?? d.edison ?? null, cancelled: !!live?.cancelled.includes(d.train) }));
+      c.header("Cache-Control", "no-store");
+      return c.json({ toNY: withEdison(board.toNY), toEdison: withEdison(board.toEdison) });
     } catch (e) {
       return njtError(c, e);
     }
