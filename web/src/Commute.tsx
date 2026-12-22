@@ -4,7 +4,7 @@ import { clock as clockAt, timing, type Stop } from "./njtrain";
 
 // Edison <-> New York Penn at a glance: NJ Transit both ways, the subway
 // waiting at Penn, and the weather at each end.
-type Dep = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number; edison: Stop | null; cancelled: boolean };
+type Dep = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number; leaves: Stop | null; arrives: Stop | null; cancelled: boolean };
 type Net = { stops: Record<string, [number, number, string, string]>; routes: Record<string, { color: string; text: string }> };
 type Train = { r: string; up: [string, number][] };
 
@@ -78,11 +78,12 @@ export function Commute() {
     const c = net?.routes[r] ?? { color: "#808183", text: "#fff" };
     return <span className="route-badge" style={{ background: c.color, color: c.text }}>{r.replace(/X$/, "")}</span>;
   };
-  // One train. The track and the expected time get their own line: the desktop panel is too narrow
-  // for them beside the train number, and an always-present line can't blink in and out.
-  const depRow = (d: Dep, toEdison: boolean) => {
-    const at = d.edison && timing(d.edison);
-    const late = at ? at.late : Math.max(0, d.lateMin);
+  // One train, the same both ways: when it leaves and whether it is late there, then its track and
+  // when it arrives at the other end. Track and arrival get their own line: the desktop panel is
+  // too narrow for them beside the train number, and an always-present line can't blink in and out.
+  const depRow = (d: Dep, to: string) => {
+    const at = d.arrives && timing(d.arrives);
+    const late = d.leaves ? timing(d.leaves).late : Math.max(0, d.lateMin);
     return (
       <div key={d.train + d.time}>
         <div className="arr">
@@ -97,15 +98,15 @@ export function Commute() {
         {!d.cancelled && (
           <div className="njt-eta">
             {d.track && <><b>Track {d.track}</b> · </>}
-            {toEdison ? "Arrives Edison" : at || !late ? "Leaves" : "Scheduled"} <b>{at ? clockAt(at.eta) : toEdison ? "time not posted" : clock(d.time)}</b>
-            {at && late > 0 && <> <span className="was">(was {clockAt(at.sched).replace(/ [AP]M$/, "")})</span></>}
+            Arrives {to} <b>{at ? clockAt(at.eta) : "time not posted"}</b>
+            {at && at.late > 0 && <> <span className="was">(was {clockAt(at.sched).replace(/ [AP]M$/, "")})</span></>}
           </div>
         )}
       </div>
     );
   };
-  const depList = (list: Dep[], empty: string, toEdison: boolean) =>
-    list.length ? list.map((d) => depRow(d, toEdison)) : <p className="muted small">{empty}</p>;
+  const depList = (list: Dep[], empty: string, to: string) =>
+    list.length ? list.map((d) => depRow(d, to)) : <p className="muted small">{empty}</p>;
 
   const ed = temp("KSMQ"), nyc = temp("KNYC");
   const up = subway.filter((x) => x.dir === "Uptown").slice(0, 4);
@@ -128,9 +129,9 @@ export function Commute() {
         <>
           {njt.failed && <p className="key-note">Couldn't refresh · times from {Math.max(1, Math.round((Date.now() - njt.at) / 60000))} min ago</p>}
           <h4>Edison → New York</h4>
-          {depList(njt.toNY, njt.state === "loading" ? "Loading…" : "No trains listed.", false)}
+          {depList(njt.toNY, njt.state === "loading" ? "Loading…" : "No trains listed.", "New York")}
           <h4>New York → Edison</h4>
-          {depList(njt.toEdison, njt.state === "loading" ? "Loading…" : "No trains listed.", true)}
+          {depList(njt.toEdison, njt.state === "loading" ? "Loading…" : "No trains listed.", "Edison")}
         </>
       )}
       <h4>Subway at 34 St–Penn</h4>

@@ -80,18 +80,23 @@ const liveTrains = (env: Env, ctx: ExecutionContext) =>
     return { ...joinFeeds(vehicles.json ?? [], updates, positions, Math.round(there)), skew: there - here };
   });
 
-const EDISON = "38"; // Edison's stop id in the GTFS feeds
+// The two ends of the commute: station code on the departure boards, stop id in the GTFS feeds
+const EDISON = { code: "ED", id: "38" };
+const PENN = { code: "NY", id: "105" };
 
-export type Departure = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number; color: string; stops?: string[]; edison?: NjStop | null };
+export type Departure = { train: string; line: string; dest: string; time: string; track: string; status: string; lateMin: number; color: string; arrives: NjStop | null };
 
-function departures(r: any): Departure[] {
-  return (r?.ITEMS ?? []).map((i: any) => ({
-    train: i.TRAIN_ID ?? "", line: i.LINEABBREVIATION || i.LINE || "", dest: (i.DESTINATION ?? "").replace(/\s*-SEC.*$/, ""),
-    time: i.SCHED_DEP_DATE ?? "", track: i.TRACK ?? "", status: (i.STATUS ?? "").trim(),
-    lateMin: Math.round(Number(i.SEC_LATE ?? 0) / 60), color: i.BACKCOLOR ?? "",
-    stops: Array.isArray(i.STOPS) ? i.STOPS.map((s: any) => s.STATION_2CHAR) : undefined,
-    edison: boardStop(EDISON, i.STOPS?.find((s: any) => s.STATION_2CHAR === "ED"), Number(i.SEC_LATE ?? 0)),
-  }));
+// A station's next trains that also stop at `to`, with the board's own time there
+function departures(r: any, to: typeof EDISON): Departure[] {
+  return (r?.ITEMS ?? []).flatMap((i: any) => {
+    const stop = i.STOPS?.find((s: any) => s.STATION_2CHAR === to.code);
+    return stop ? [{
+      train: i.TRAIN_ID ?? "", line: i.LINEABBREVIATION || i.LINE || "", dest: (i.DESTINATION ?? "").replace(/\s*-SEC.*$/, ""),
+      time: i.SCHED_DEP_DATE ?? "", track: i.TRACK ?? "", status: (i.STATUS ?? "").trim(),
+      lateMin: Math.round(Number(i.SEC_LATE ?? 0) / 60), color: i.BACKCOLOR ?? "",
+      arrives: boardStop(to.id, stop, Number(i.SEC_LATE ?? 0)),
+    }] : [];
+  });
 }
 
 const noKey = { error: "no_key", message: "Add NJT_USERNAME and NJT_PASSWORD to worker/.dev.vars" };
@@ -110,28 +115,29 @@ export const njt = new Hono<{ Bindings: Env }>()
       return njtError(c, e);
     }
   })
-  // Edison <-> New York Penn: next trains each way, with the expected time at Edison
+  // Edison <-> New York Penn: next trains each way, with the expected time at both ends
   .get("/commute", async (c) => {
     if (!hasKey(c.env)) return c.json(noKey, 503);
     const ctx = c.executionCtx as ExecutionContext;
     try {
       const [board, live] = await Promise.all([
-        memo(ctx, "commute", 30, async () => {
-          const [ed, ny] = await Promise.all([
-            getJson(c.env, "getTrainSchedule19Rec", { station: "ED" }),
-            getJson(c.env, "getTrainSchedule", { station: "NY" }),
-          ]);
-          const toNY = departures(ed.json).filter((d) => /new york|penn/i.test(d.dest)).slice(0, 4);
-          // From Penn, keep trains that actually stop at Edison
-          const toEdison = departures(ny.json).filter((d) => d.stops?.includes("ED")).map(({ stops, ...d }) => d).slice(0, 4);
-          return { toNY, toEdison };
+        memo(ctx, "commute:v2", 30, async () => {
+          const [ed, ny] = await Promise.all([EDISON, PENN].map(({ code }) => getJson(c.env, "getTrainSchedule", { station: code })));
+          return {
+            toNY: departures(ed.json, PENN).filter((d) => /new york|penn/i.test(d.dest)).slice(0, 4),
+            toEdison: departures(ny.json, EDISON).slice(0, 4),
+          };
         }),
         liveTrains(c.env, ctx).catch(() => null), // the departure list still works without it
       ]);
-      const withEdison = (list: Departure[]) =>
-        list.map((d) => ({ ...d, edison: live?.upcoming[d.train]?.find((s) => s[0] === EDISON) ?? d.edison ?? null, cancelled: !!live?.cancelled.includes(d.train) }));
+      // The live feed's times win; the board covers later trains the feed doesn't list yet
+      const withTimes = (list: Departure[], from: string, to: string) =>
+        list.map((d) => {
+          const at = (id: string) => live?.upcoming[d.train]?.find((s) => s[0] === id);
+          return { ...d, leaves: at(from) ?? null, arrives: at(to) ?? d.arrives, cancelled: !!live?.cancelled.includes(d.train) };
+        });
       c.header("Cache-Control", "no-store");
-      return c.json({ toNY: withEdison(board.toNY), toEdison: withEdison(board.toEdison) });
+      return c.json({ toNY: withTimes(board.toNY, EDISON.id, PENN.id), toEdison: withTimes(board.toEdison, PENN.id, EDISON.id) });
     } catch (e) {
       return njtError(c, e);
     }

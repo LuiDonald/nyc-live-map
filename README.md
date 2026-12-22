@@ -32,7 +32,7 @@ Inspired by [keithligh/hk-traffic-intelligence](https://github.com/keithligh/hk-
 
 Layers whose key isn't set are greyed out (or hidden, for TomTom), so the site works with no keys at all.
 
-The **Delays panel** collects live service alerts from the MTA (subway, buses, LIRR, Metro-North), NJ Transit (rail, bus, light rail) and PATH, plus late LIRR trains, road incidents, airport delays and weather warnings, worst first and filterable by mode. Planned work sits in a fold below. The **Edison ⇄ Penn** button shows the next NJ Transit trains each way, with the expected time at Edison. Tap an NJ Transit train for its delay and new arrival time at the next stop (and at Edison, if it is going there).
+The **Delays panel** collects live service alerts from the MTA (subway, buses, LIRR, Metro-North), NJ Transit (rail, bus, light rail) and PATH, plus late LIRR trains, road incidents, airport delays and weather warnings, worst first and filterable by mode. Planned work sits in a fold below. The **Edison ⇄ Penn** button shows the next NJ Transit trains each way: track, delay and expected arrival at the other end. Tap an NJ Transit train for its delay and new arrival time at the next stop (and at Edison, if it is going there).
 
 ### How accurate are train positions?
 
