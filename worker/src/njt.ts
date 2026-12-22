@@ -121,7 +121,7 @@ export const njt = new Hono<{ Bindings: Env }>()
     const ctx = c.executionCtx as ExecutionContext;
     try {
       const [board, live] = await Promise.all([
-        memo(ctx, "commute:v2", 30, async () => {
+        memo(ctx, "commute:v2", 20, async () => {
           const [ed, ny] = await Promise.all([EDISON, PENN].map(({ code }) => getJson(c.env, "getTrainSchedule", { station: code })));
           return {
             toNY: departures(ed.json, PENN).filter((d) => /new york|penn/i.test(d.dest)).slice(0, 4),

@@ -9,7 +9,8 @@ type Net = { stops: Record<string, [number, number, string, string]>; routes: Re
 type Train = { r: string; up: [string, number][] };
 
 const PENN_STATIONS = new Set(["128", "A28"]); // 34 St-Penn Station: 1/2/3 and A/C/E
-const REFRESH_MS = 30000;
+const TRAINS_MS = 20000; // same pace as the NJ Transit trains on the map
+const REFRESH_MS = 30000; // subway and weather: the subway feed is large
 const KEEP_MS = 15 * 60000; // how long the last good train list stays up while refreshes fail
 
 async function getJson(url: string) {
@@ -27,6 +28,19 @@ function clock(s: string) {
   return m ? `${Number(m[1])}:${m[2]}${m[3] ? ` ${m[3].toUpperCase()}` : ""}` : s;
 }
 
+// Run now, then on a timer. Phones pause timers in the background, so also catch up as soon as
+// the page is back on screen. Returns the clean-up for useEffect.
+function every(ms: number, run: () => void) {
+  run();
+  const t = window.setInterval(run, ms);
+  const wake = () => { if (!document.hidden) run(); };
+  document.addEventListener("visibilitychange", wake);
+  return () => {
+    clearInterval(t);
+    document.removeEventListener("visibilitychange", wake);
+  };
+}
+
 export function Commute() {
   const [njt, setNjt] = useState<{ state: "loading" | "nokey" | "pending" | "error" | "ok"; toNY: Dep[]; toEdison: Dep[]; at: number; failed: boolean }>({ state: "loading", toNY: [], toEdison: [], at: 0, failed: false });
   const [subway, setSubway] = useState<{ r: string; dir: string; min: number }[]>([]);
@@ -38,10 +52,9 @@ export function Commute() {
   }, []);
 
   useEffect(() => {
-    if (!net) return;
     let alive = true;
-    const run = async () => {
-      const [n, s, w] = await Promise.all([getJson("/api/njt/commute"), getJson("/api/subway"), getJson("/api/city/weather")]);
+    const stop = every(TRAINS_MS, async () => {
+      const n = await getJson("/api/njt/commute");
       if (!alive) return;
       if (n.ok) setNjt({ state: "ok", toNY: n.json.toNY, toEdison: n.json.toEdison, at: Date.now(), failed: false });
       else {
@@ -50,6 +63,16 @@ export function Commute() {
         setNjt((last) =>
           state === "error" && last.state === "ok" && Date.now() - last.at < KEEP_MS ? { ...last, failed: true } : { state, toNY: [], toEdison: [], at: 0, failed: false });
       }
+    });
+    return () => { alive = false; stop(); };
+  }, []);
+
+  useEffect(() => {
+    if (!net) return;
+    let alive = true;
+    const stop = every(REFRESH_MS, async () => {
+      const [s, w] = await Promise.all([getJson("/api/subway"), getJson("/api/city/weather")]);
+      if (!alive) return;
       if (s.ok) {
         const now = Date.now() / 1000;
         const rows: { r: string; dir: string; min: number }[] = [];
@@ -60,17 +83,8 @@ export function Commute() {
         setSubway(rows.sort((a, b) => a.min - b.min));
       }
       if (w.ok) setWeather(w.json.conditions);
-    };
-    run();
-    const t = window.setInterval(run, REFRESH_MS);
-    // Phones pause timers in the background: catch up as soon as the page is back on screen
-    const wake = () => { if (!document.hidden) void run(); };
-    document.addEventListener("visibilitychange", wake);
-    return () => {
-      alive = false;
-      clearInterval(t);
-      document.removeEventListener("visibilitychange", wake);
-    };
+    });
+    return () => { alive = false; stop(); };
   }, [net]);
 
   const temp = (id: string) => weather.find((c) => c.id === id && c.ok);
