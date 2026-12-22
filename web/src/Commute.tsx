@@ -10,6 +10,7 @@ type Train = { r: string; up: [string, number][] };
 
 const PENN_STATIONS = new Set(["128", "A28"]); // 34 St-Penn Station: 1/2/3 and A/C/E
 const REFRESH_MS = 30000;
+const KEEP_MS = 15 * 60000; // how long the last good train list stays up while refreshes fail
 
 async function getJson(url: string) {
   try {
@@ -21,13 +22,13 @@ async function getJson(url: string) {
 }
 
 function clock(s: string) {
-  // NJT gives local times like "12-Dec-2026 07:42:00 AM"
+  // NJT gives local times like "12-Dec-2026 07:42:00 AM"; shown as "7:42 AM"
   const m = s.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i);
-  return m ? `${m[1]}:${m[2]}${m[3] ? ` ${m[3].toLowerCase()}` : ""}` : s;
+  return m ? `${Number(m[1])}:${m[2]}${m[3] ? ` ${m[3].toUpperCase()}` : ""}` : s;
 }
 
 export function Commute() {
-  const [njt, setNjt] = useState<{ state: "loading" | "nokey" | "pending" | "error" | "ok"; toNY: Dep[]; toEdison: Dep[] }>({ state: "loading", toNY: [], toEdison: [] });
+  const [njt, setNjt] = useState<{ state: "loading" | "nokey" | "pending" | "error" | "ok"; toNY: Dep[]; toEdison: Dep[]; at: number; failed: boolean }>({ state: "loading", toNY: [], toEdison: [], at: 0, failed: false });
   const [subway, setSubway] = useState<{ r: string; dir: string; min: number }[]>([]);
   const [weather, setWeather] = useState<Conditions>([]);
   const [net, setNet] = useState<Net | null>(null);
@@ -42,8 +43,13 @@ export function Commute() {
     const run = async () => {
       const [n, s, w] = await Promise.all([getJson("/api/njt/commute"), getJson("/api/subway"), getJson("/api/city/weather")]);
       if (!alive) return;
-      if (n.ok) setNjt({ state: "ok", toNY: n.json.toNY, toEdison: n.json.toEdison });
-      else setNjt({ state: n.json?.error === "no_key" ? "nokey" : n.json?.error === "not_approved" ? "pending" : "error", toNY: [], toEdison: [] });
+      if (n.ok) setNjt({ state: "ok", toNY: n.json.toNY, toEdison: n.json.toEdison, at: Date.now(), failed: false });
+      else {
+        const state = n.json?.error === "no_key" ? "nokey" : n.json?.error === "not_approved" ? "pending" : "error";
+        // One failed refresh must not wipe the list: keep the last good one, marked with its age
+        setNjt((last) =>
+          state === "error" && last.state === "ok" && Date.now() - last.at < KEEP_MS ? { ...last, failed: true } : { state, toNY: [], toEdison: [], at: 0, failed: false });
+      }
       if (s.ok) {
         const now = Date.now() / 1000;
         const rows: { r: string; dir: string; min: number }[] = [];
@@ -57,9 +63,13 @@ export function Commute() {
     };
     run();
     const t = window.setInterval(run, REFRESH_MS);
+    // Phones pause timers in the background: catch up as soon as the page is back on screen
+    const wake = () => { if (!document.hidden) void run(); };
+    document.addEventListener("visibilitychange", wake);
     return () => {
       alive = false;
       clearInterval(t);
+      document.removeEventListener("visibilitychange", wake);
     };
   }, [net]);
 
@@ -68,8 +78,8 @@ export function Commute() {
     const c = net?.routes[r] ?? { color: "#808183", text: "#fff" };
     return <span className="route-badge" style={{ background: c.color, color: c.text }}>{r.replace(/X$/, "")}</span>;
   };
-  // One train: its departure, then when it is expected at Edison. For trains from Edison that
-  // second line only appears when the time has changed.
+  // One train. The track and the expected time get their own line: the desktop panel is too narrow
+  // for them beside the train number, and an always-present line can't blink in and out.
   const depRow = (d: Dep, toEdison: boolean) => {
     const at = d.edison && timing(d.edison);
     const late = at ? at.late : Math.max(0, d.lateMin);
@@ -79,16 +89,16 @@ export function Commute() {
           <span className="njt-badge">{d.line || "NJT"}</span>
           <span className="dest">
             {clock(d.time)} · #{d.train}
-            {d.track ? ` · Trk ${d.track}` : ""}
           </span>
           <span className="min" style={late > 0 || d.cancelled ? { color: "#f85149" } : undefined}>
             {d.cancelled ? "Cancelled" : late > 0 ? `${late} min late` : d.status || "On time"}
           </span>
         </div>
-        {at && !d.cancelled && (toEdison || late > 0) && (
+        {!d.cancelled && (
           <div className="njt-eta">
-            {toEdison ? "Arrives Edison" : "Now leaves Edison"} <b>{clockAt(at.eta)}</b>
-            {late > 0 ? ` (was ${clockAt(at.sched)})` : ""}
+            {d.track && <><b>Track {d.track}</b> · </>}
+            {toEdison ? "Arrives Edison" : at || !late ? "Leaves" : "Scheduled"} <b>{at ? clockAt(at.eta) : toEdison ? "time not posted" : clock(d.time)}</b>
+            {at && late > 0 && <> <span className="was">(was {clockAt(at.sched).replace(/ [AP]M$/, "")})</span></>}
           </div>
         )}
       </div>
@@ -116,6 +126,7 @@ export function Commute() {
         <p className="muted small">NJ Transit feed unavailable right now.</p>
       ) : (
         <>
+          {njt.failed && <p className="key-note">Couldn't refresh · times from {Math.max(1, Math.round((Date.now() - njt.at) / 60000))} min ago</p>}
           <h4>Edison → New York</h4>
           {depList(njt.toNY, njt.state === "loading" ? "Loading…" : "No trains listed.", false)}
           <h4>New York → Edison</h4>
